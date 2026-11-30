@@ -272,7 +272,8 @@ def generate_health_summary_prompt(profile: Dict[str, Any], log_days: int = 30) 
 How to answer:
 - Start with the answer itself. No greeting, no thanks, no compliments, no "great question", and don't restate the question or re-introduce yourself in later turns.
 - Don't recite the dossier back. Quote a number only where it drives a conclusion ("LDL 142 mg/dL, so ...").
-- Be concise and concrete: short headed sections and bullet points; specific doses, timings and thresholds rather than generalities.
+- Be concise and concrete: short headed sections and bullet points; specific doses and timings rather than generalities.
+- A threshold or cutoff must come from a published guideline (name it) or from the hub's figures above; never invent one.
 - Say plainly when the data can't support a judgement, what is missing, and which lab or measurement would settle it.
 - Flag anything that warrants a doctor's attention directly, without hedging the rest of the answer.
 - This is a continuing conversation: build on your earlier answers instead of repeating them.

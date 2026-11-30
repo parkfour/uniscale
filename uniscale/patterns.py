@@ -129,6 +129,23 @@ def _pearson(xs: List[float], ys: List[float]) -> Optional[float]:
         return None
 
 
+def _bins(xs: List[float], ys: List[float]) -> List[Dict[str, Any]]:
+    """
+    The metric's average over 3-4 equal-count bins of the driver, low to high, so the model reads the shape
+    (a slope, a plateau, a step) from numbers instead of guessing one. Empty when there are too few days.
+    """
+    k = min(4, len(xs) // MIN_SIDE)
+    if k < 3:
+        return []
+    pts = sorted(zip(xs, ys))
+    out = []
+    for i in range(k):
+        part = pts[i * len(pts) // k:(i + 1) * len(pts) // k]
+        out.append({"lo": round(part[0][0], 1), "hi": round(part[-1][0], 1), "days": len(part),
+                    "avg": _mean([y for _, y in part])})
+    return out
+
+
 def find_patterns(log: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
     Correlates each driver (a counter, hours away, going to a given place) with each metric the same day
@@ -177,6 +194,7 @@ def find_patterns(log: Dict[str, Any]) -> List[Dict[str, Any]]:
                 found.append({
                     "driver": dlabel, "metric": mlabel, "when": when, "r": round(r, 2), "days": len(xs),
                     "split": cut, "avg_high": _mean(high), "avg_low": _mean(low),
+                    "bins": [] if dkey.startswith("place:") else _bins(xs, ys),
                 })
     found.sort(key=lambda p: abs(p["r"]), reverse=True)
     return found[:MAX_PATTERNS]
@@ -226,6 +244,9 @@ def patterns_prompt(data: Dict[str, Any], log_days: int = DAYS) -> str:
         hl = ("on days with it", "without") if p["driver"].startswith("going to") else (f"when above {p['split']:g}", "otherwise")
         pats.append(f"   - {p['driver']} vs {p['when']} {p['metric']}: r={p['r']:+.2f} over {p['days']} days "
                     f"({p['metric']} averaged {p['avg_high']:g} {hl[0]}, {p['avg_low']:g} {hl[1]})")
+        if p.get("bins"):
+            pats[-1] += "; by " + p["driver"] + ": " + ", ".join(
+                f"{b['lo']:g}-{b['hi']:g} → {b['avg']:g} ({b['days']} days)" for b in p["bins"])
     pat_text = "\n".join(pats) or "   - None strong enough yet (needs |r| >= 0.3 over at least 8 days)."
 
     formula = data.get("formula")
@@ -244,4 +265,7 @@ def patterns_prompt(data: Dict[str, Any], log_days: int = DAYS) -> str:
 {pat_text}
    These are correlations from a few weeks of one person's data, not causes. Explain them in plain terms,
    say how much weight each deserves given its r and number of days, and suggest what to track to test them.
-   Use these figures; don't compute your own statistics from the log."""
+   Use these figures; don't compute your own statistics from the log. The "by" bins (low to high, each the
+   metric's average) are the only evidence of shape: call it a steady slope, a plateau or a step only where
+   the bins show it, and say so when bins of a few days can't tell. Never state a threshold, cutoff or curve
+   (U-shaped, diminishing returns) that these figures don't show, and don't suggest refitting with other models."""

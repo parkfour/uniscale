@@ -103,3 +103,19 @@ def test_dossier_carries_the_patterns_and_context_follows_config(tmp_path, monke
     big = [{"role": "system", "content": "s"}] + [{"role": r, "content": "x" * 3000}
                                                     for r in ("user", "assistant") * 20]
     assert len(ai._fit_context(big, 32768)) > len(ai._fit_context(big))
+
+
+def test_bins_show_the_shape_and_the_prompt_forbids_invented_ones():
+    from uniscale.patterns import find_patterns
+    # Sleep score flat at 70 up to 3 h away, then 50: a step a straight line can't show
+    rows = [{"date": (TODAY - timedelta(days=40 - i)).isoformat(), "away_h": i % 5 + 0.5, "places": [],
+             "sleep_score": None} for i in range(40)]
+    for prev, row in zip(rows, rows[1:]):
+        row["sleep_score"] = 70.0 if prev["away_h"] < 3 else 50.0
+    pats = [p for p in find_patterns({"rows": rows, "counters": {}})
+            if p["metric"] == "sleep score" and p["when"] == "next day"]
+    bins = pats[0]["bins"]
+    assert [b["avg"] for b in bins][0] == 70.0 and bins[-1]["avg"] == 50.0
+    assert sum(b["days"] for b in bins) == pats[0]["days"]
+    text = patterns_prompt({"rows": rows, "counters": {}, "patterns": pats})
+    assert "by hours away from home: 0.5-" in text and "Never state a threshold" in text
