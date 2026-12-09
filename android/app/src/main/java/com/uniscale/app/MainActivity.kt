@@ -10,6 +10,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +57,7 @@ class MainActivity : ComponentActivity() {
     // Reminders and Dr. Gemma's replies are notifications; nothing else needs this permission.
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val pendingWeight = mutableStateOf<WeightData?>(null)
     private val historyWeights = mutableStateOf<List<WeightData>>(emptyList())
     private val historyBp = mutableStateOf<List<BloodPressureData>>(emptyList())
     private val historySleep = mutableStateOf<List<SleepData>>(emptyList())
@@ -109,16 +113,15 @@ class MainActivity : ComponentActivity() {
         }
 
         // Wire auto-sync pipelines
+        // A device counts as trusted once it has given a reading on this phone; anything else (a
+        // battery monitor on the same generic service UUID, say) waits for the user to accept it.
+        // ponytail: trust lapses with LocalReadings' 90-day window, so a long-unused scale asks again.
         bleManager.onNewWeight = { weight ->
-            DoneSound.play(this, configManager.config.value.doneSound, "weight")
-            lifecycleScope.launch {
-                localReadings.add(weight)
-                if (configManager.config.value.autoUploadHub) {
-                    hubSyncManager.uploadWeight(weight)
-                }
-                garminSync.uploadWeight(weight)
-                gbIntents.setProfile(weight.weightKg, configManager.config.value.userHeightCm)
-                loadHistory()
+            val addr = weight.deviceAddress
+            when {
+                addr in configManager.config.value.ignoredDevices -> Log.i("MainActivity", "Ignored weight from $addr")
+                addr.isEmpty() || localReadings.weights().any { it.deviceAddress == addr } -> acceptWeight(weight)
+                else -> runOnUiThread { pendingWeight.value = weight }
             }
         }
 
@@ -199,8 +202,40 @@ class MainActivity : ComponentActivity() {
                     onStartScan = { checkAndRequestPermissions(forceRestart = true) },
                     onStopScan = { bleManager.stopScan() }
                 )
+                pendingWeight.value?.let { w ->
+                    AlertDialog(
+                        // Dismissing drops this reading only; the device is asked about again next time.
+                        onDismissRequest = { pendingWeight.value = null },
+                        title = { Text("New device") },
+                        text = { Text("\"${w.deviceName}\" (${w.deviceAddress}) reported ${w.weightLb} lb. Is this your scale?") },
+                        confirmButton = {
+                            TextButton(onClick = { pendingWeight.value = null; acceptWeight(w) }) { Text("Accept") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingWeight.value = null; ignoreDevice(w.deviceAddress) }) { Text("Ignore device") }
+                        }
+                    )
+                }
             }
         }
+    }
+
+    private fun acceptWeight(weight: WeightData) {
+        DoneSound.play(this, configManager.config.value.doneSound, "weight")
+        lifecycleScope.launch {
+            localReadings.add(weight)
+            if (configManager.config.value.autoUploadHub) {
+                hubSyncManager.uploadWeight(weight)
+            }
+            garminSync.uploadWeight(weight)
+            gbIntents.setProfile(weight.weightKg, configManager.config.value.userHeightCm)
+            loadHistory()
+        }
+    }
+
+    private fun ignoreDevice(address: String) {
+        val cfg = configManager.config.value
+        configManager.saveConfig(cfg.copy(ignoredDevices = cfg.ignoredDevices + address))
     }
 
     private fun selectClientCertificate(onSelected: (String?) -> Unit) {

@@ -35,7 +35,9 @@ data class AppConfig(
     // Sound when a scale, BP or ECG reading finishes: a ringtone URI, "" = silent.
     val doneSound: String = DEFAULT_DONE_SOUND,
     // Google Maps API key (optional fallback for Points of Interest within dwell places).
-    val googleMapsApiKey: String = ""
+    val googleMapsApiKey: String = "",
+    // Addresses of BLE devices the user said aren't their scale; their readings are dropped.
+    val ignoredDevices: Set<String> = emptySet()
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -65,6 +67,7 @@ data class AppConfig(
         if (googleMapsApiKey.isNotBlank()) {
             json.put("google_maps_api_key", googleMapsApiKey)
         }
+        json.put("ignored_devices", org.json.JSONArray(ignoredDevices.toList()))
         return json
     }
 
@@ -113,7 +116,10 @@ data class AppConfig(
                 slotTimes = DEFAULT_SLOT_TIMES.mapValues { (slot, def) ->
                     json.optJSONObject("slot_times")?.optString(slot)?.takeIf { parseSlotTime(it) != null } ?: def
                 },
-                googleMapsApiKey = json.optString("google_maps_api_key", "")
+                googleMapsApiKey = json.optString("google_maps_api_key", ""),
+                ignoredDevices = json.optJSONArray("ignored_devices")?.let { a ->
+                    (0 until a.length()).map { a.getString(it) }.toSet()
+                } ?: emptySet()
             )
         }
     }
