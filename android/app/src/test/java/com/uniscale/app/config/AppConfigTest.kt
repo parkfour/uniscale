@@ -20,8 +20,8 @@ class AppConfigTest {
 
     @Test
     fun `ignored devices survive a save and load`() {
-        val config = AppConfig(ignoredDevices = setOf("3C:AB:72:EA:9A:38"))
-        assertEquals(setOf("3C:AB:72:EA:9A:38"), AppConfig.fromJson(JSONObject(config.toJson().toString())).ignoredDevices)
+        val config = AppConfig(ignoredDevices = setOf("AA:BB:CC:DD:EE:FF"))
+        assertEquals(setOf("AA:BB:CC:DD:EE:FF"), AppConfig.fromJson(JSONObject(config.toJson().toString())).ignoredDevices)
         assertEquals(emptySet<String>(), AppConfig.fromJson(JSONObject()).ignoredDevices)
     }
 
