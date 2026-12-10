@@ -119,3 +119,29 @@ def test_bins_show_the_shape_and_the_prompt_forbids_invented_ones():
     assert sum(b["days"] for b in bins) == pats[0]["days"]
     text = patterns_prompt({"rows": rows, "counters": {}, "patterns": pats})
     assert "by hours away from home: 0.5-" in text and "Never state a threshold" in text
+
+
+def test_workouts_are_drivers(tmp_path, monkeypatch):
+    """Runs every other day; the next morning's resting HR drops 1 bpm per km. Pace and peak HR land in the log."""
+    vault = str(tmp_path / "measurements.jsonl")
+    records = []
+    for i in range(20):
+        d = TODAY - timedelta(days=19 - i)
+        km = 5 + i % 3 if i % 2 else 0
+        if km:
+            records.append({"type": "workout", "sport": "running", "timestamp": f"{d}T08:00:00",
+                            "duration_seconds": km * 330, "distance_km": km, "max_heart_rate": 160 + km})
+        records.append({"type": "activity", "date": (d + timedelta(days=1)).isoformat(),
+                        "resting_heart_rate": 60 - km})
+    with open(vault, "w") as f:
+        f.writelines(json.dumps(r) + "\n" for r in records)
+    monkeypatch.setattr("uniscale.patterns.local_today", lambda db_path=None: TODAY)
+    data = build_patterns(vault, load_vault(vault))
+
+    run_day = next(r for r in data["rows"] if r.get("run_km"))
+    assert run_day["run_pace"] == 5.5 and run_day["peak_hr"] == 160 + run_day["run_km"]
+    rest_day = next(r for r in data["rows"] if r["date"] > data["rows"][1]["date"] and r.get("run_km") == 0)
+    assert rest_day["workout_min"] == 0 and "run_pace" not in rest_day
+    assert any((p["driver"], p["metric"], p["when"]) == ("run distance (km)", "resting HR", "next day")
+               and p["r"] < -0.9 for p in data["patterns"])
+    assert ",workout_min,run_km,run_pace,peak_hr," in patterns_prompt(data)

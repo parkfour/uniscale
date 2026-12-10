@@ -30,6 +30,16 @@ METRICS = {
 }
 
 
+# Workout drivers per day. Minutes and km are 0 on days without one (once workouts start); pace and
+# peak HR exist only on days with a run / a workout carrying HR.
+WORKOUT = {
+    "workout_min": "workout minutes",
+    "run_km": "run distance (km)",
+    "run_pace": "run pace (min/km, higher = slower)",
+    "peak_hr": "workout peak HR",
+}
+
+
 def _mean(xs: List[float]) -> Optional[float]:
     return round(sum(xs) / len(xs), 1) if xs else None
 
@@ -62,6 +72,35 @@ def _health_by_day(records: List[Dict[str, Any]], tz) -> Dict[str, Dict[str, flo
     out: Dict[str, Dict[str, float]] = {}
     for day, m in per.items():
         out[day] = {k: (round(v[-1], 1) if k == "weight_lb" else _mean(v)) for k, v in m.items()}
+    return out
+
+
+def _workouts_by_day(records: List[Dict[str, Any]], tz) -> Dict[str, Dict[str, float]]:
+    """Per day: total workout minutes, run km, run pace (all runs' minutes / km) and the highest max HR."""
+    per: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in records:
+        if r.get("type") != "workout":
+            continue
+        day = local_day(r.get("timestamp"), tz)
+        if not day:
+            continue
+        d = per[day]
+        mins = (r.get("duration_seconds") or 0) / 60
+        d["workout_min"] += mins
+        km = r.get("distance_km") or (r.get("distance_meters") or 0) / 1000
+        if "running" in str(r.get("sport", "")) and km > 0:
+            d["run_km"] += km
+            d["run_min"] += mins
+        if r.get("max_heart_rate"):
+            d["peak_hr"] = max(d["peak_hr"], r["max_heart_rate"])
+    out: Dict[str, Dict[str, float]] = {}
+    for day, d in per.items():
+        row = {"workout_min": round(d["workout_min"], 1), "run_km": round(d["run_km"], 2)}
+        if d["run_km"]:
+            row["run_pace"] = round(d["run_min"] / d["run_km"], 2)
+        if d["peak_hr"]:
+            row["peak_hr"] = d["peak_hr"]
+        out[day] = row
     return out
 
 
@@ -104,7 +143,10 @@ def daily_log(db_path: str, records: List[Dict[str, Any]], days: int = DAYS,
                for h in get_daily_history(db_path, days=0, spec=spec)} if spec else {}
     first_count = min(counted) if counted else None
     places = _places_by_day(db_path)
-    health = _health_by_day(records, zone(db_path))
+    tz = zone(db_path)
+    health = _health_by_day(records, tz)
+    workouts = _workouts_by_day(records, tz)
+    first_workout = min(workouts) if workouts else None
 
     end = today or local_today(db_path)
     rows = []
@@ -115,6 +157,8 @@ def daily_log(db_path: str, records: List[Dict[str, Any]], days: int = DAYS,
             row.update({k: counted.get(day, {}).get(k[2:], 0) for k in counters})
         if day in places:
             row.update(places[day])
+        if first_workout and day >= first_workout:
+            row.update(workouts.get(day, {"workout_min": 0, "run_km": 0}))
         row.update(health.get(day, {}))
         if len(row) > 1:
             rows.append(row)
@@ -155,6 +199,7 @@ def find_patterns(log: Dict[str, Any]) -> List[Dict[str, Any]]:
     rows = {r["date"]: r for r in log["rows"]}
     drivers: Dict[str, str] = {k: label for k, label in log["counters"].items()}
     drivers["away_h"] = "hours away from home"
+    drivers.update(WORKOUT)
     visits: Dict[str, int] = defaultdict(int)
     for r in log["rows"]:
         for name in r.get("places", []):
@@ -230,7 +275,7 @@ def patterns_prompt(data: Dict[str, Any], log_days: int = DAYS) -> str:
     since = (date.fromisoformat(all_rows[-1]["date"]) - timedelta(days=log_days - 1)).isoformat()
     rows = [r for r in all_rows if r["date"] >= since]
     counters = data.get("counters", {})
-    cols = list(counters) + ["away_h", "places"] + list(METRICS)
+    cols = list(counters) + ["away_h", "places"] + list(WORKOUT) + list(METRICS)
     heads = [counters.get(c, c) for c in cols]
     lines = ["date," + ",".join(heads)]
     for r in rows:
@@ -256,7 +301,8 @@ def patterns_prompt(data: Dict[str, Any], log_days: int = DAYS) -> str:
     if counters and formula:
         counter_note += f" {list(counters.values())[-1]} is not tapped but computed each day: {formula}."
     return f"""8. **Daily Log (last {log_days} days; blank = not measured; away_h and places only on days with location data;
-   sleep_h, hrv_ms and sleep_score are the night that ended that morning):**{counter_note}
+   sleep_h, hrv_ms and sleep_score are the night that ended that morning; workout_min and run_km are 0 on days
+   without one, run_pace is min/km (higher = slower), peak_hr is the highest heart rate in that day's workouts):**{counter_note}
 ```
 {chr(10).join(lines)}
 ```
