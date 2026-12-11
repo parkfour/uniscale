@@ -3,7 +3,9 @@ package com.uniscale.app.sync
 import com.uniscale.app.model.HrZone
 import com.uniscale.app.model.WorkoutSplit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
@@ -88,5 +90,18 @@ class GadgetbridgeWorkoutsTest {
         // No sample near the end, or none after it: nothing to say
         assertEquals(emptyMap<String, Int>(), GadgetbridgeWorkouts.hrRecovery(listOf(100 to 120, 2700 to 100), 2525))
         assertEquals(emptyMap<String, Int>(), GadgetbridgeWorkouts.hrRecovery(listOf(2500 to 160), 2525))
+    }
+
+    @Test
+    fun `a workout waits for its recovery only until the watch has synced past it`() {
+        val end = 1_000_000L
+        val none = emptyMap<String, Int>()
+        // Watch not synced past the recovery window yet: wait
+        assertTrue(GadgetbridgeWorkouts.recoveryPending(none, end, end + 60, end + 600))
+        // Watch already has later samples (the 2026-12-10 run): no point waiting
+        assertFalse(GadgetbridgeWorkouts.recoveryPending(none, end, end + 3600, end + 3700))
+        // Recovery found, or waited long enough: send
+        assertFalse(GadgetbridgeWorkouts.recoveryPending(mapOf("hr_recovery_2min" to 20), end, end, end + 600))
+        assertFalse(GadgetbridgeWorkouts.recoveryPending(none, end, end, end + GadgetbridgeWorkouts.RECOVERY_WAIT_S))
     }
 }

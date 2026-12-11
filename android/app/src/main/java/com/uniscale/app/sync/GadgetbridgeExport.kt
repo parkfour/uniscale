@@ -77,6 +77,11 @@ class GadgetbridgeExport(private val context: Context) {
                     },
                     zone = ZoneId.systemDefault()
                 )
+                // Newest watch sample of any kind (HR -1 included): once it's past a workout's recovery
+                // window, the watch has synced everything there is, so waiting can't add the recovery.
+                val latestSampleS = rows(db, "SELECT MAX(TIMESTAMP) FROM GARMIN_ACTIVITY_SAMPLE") {
+                    it.longOrNull(0)
+                }.firstOrNull() ?: 0L
                 val workouts = rows(
                     db,
                     "SELECT START_TIME, END_TIME, ACTIVITY_KIND, NAME, SUMMARY_DATA FROM BASE_ACTIVITY_SUMMARY " +
@@ -101,8 +106,9 @@ class GadgetbridgeExport(private val context: Context) {
                     w.copy(
                         hrSamples = samples,
                         extras = w.extras + recovery.mapValues { it.value.toDouble() },
-                        recoveryPending = "hr_recovery_2min" !in recovery &&
-                            System.currentTimeMillis() / 1000 - endS < GadgetbridgeWorkouts.RECOVERY_WAIT_S
+                        recoveryPending = GadgetbridgeWorkouts.recoveryPending(
+                            recovery, endS, latestSampleS, System.currentTimeMillis() / 1000
+                        )
                     )
                 }
                 val zone = ZoneId.systemDefault()

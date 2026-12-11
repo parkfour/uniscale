@@ -84,6 +84,13 @@ object GadgetbridgeWorkouts {
     const val RECOVERY_WAIT_S = 3 * 3600L
 
     /**
+     * Whether to hold a workout back for its recovery: only while it's missing, the watch hasn't yet synced
+     * samples past the recovery window (after that, waiting can't produce it), and within [RECOVERY_WAIT_S].
+     */
+    fun recoveryPending(recovery: Map<String, Int>, endS: Long, latestSampleS: Long, nowS: Long): Boolean =
+        "hr_recovery_2min" !in recovery && latestSampleS < endS + RECOVERY_WINDOW_S && nowS - endS < RECOVERY_WAIT_S
+
+    /**
      * Heart rate recovery: how far the heart rate fell 1 and 2 minutes after the workout ended
      * ([end] in seconds from the start, like the samples). The watch samples about once a minute, so
      * each reading is the sample nearest the mark, within 30 s; a mark without one is left out.
