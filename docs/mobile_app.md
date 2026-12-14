@@ -69,7 +69,8 @@ The BLE engine operates without proprietary vendor apps or cloud bridges. It sca
 
 #### 4. Viatom / Wellue BP2 (Blood Pressure & Real-Time ECG)
 * **Dual Operation:**
-  * **Blood Pressure Mode:** Intercepts completed blood pressure readings (Systolic, Diastolic, Pulse rate).
+  * **Blood Pressure Mode:** Intercepts live completed blood pressure readings (Systolic, Diastolic, Pulse rate) and decodes stored BP2 file timestamps in the device's local timezone so file syncs deduplicate cleanly against live readings (10-minute window).
+  * **Shared Cuff Handling:** Seen BP2 filenames are persisted across app restarts. Unseen stored readings pulled from cuff memory still update the BP tile with what was last detected on the cuff, and prompt **Save / Not mine** before saving locally or uploading to the hub; unknown BLE BP monitors prompt **Accept / Ignore device**.
   * **Real-Time ECG Streaming:** Streams 125 Hz Lead-I ECG waveform packets using an internal packet reassembler (`LepuPacketReassembler`). Packets are converted into millivolt (`mV`) amplitude floats and pushed into a circular sample buffer.
 
 #### 5. Omron Blood Pressure Cuffs
@@ -141,7 +142,9 @@ broadcast and the scheduled auto-export carries on as before.
 The app doesn't use Android Health Connect: it neither reads nor writes it. Each weigh-in and BP reading is saved
 in the app's private storage (`LocalReadings`, `readings.json`) and uploaded to the hub; every sync uploads them again
 until the hub has them, so readings taken offline are sent later. The Weight and BP tiles show these plus the hub's
-history (`GET /api/history`), so a fresh install shows past readings as soon as the hub is reachable.
+history (`GET /api/history`), so a fresh install shows past readings as soon as the hub is reachable. When a synced BP
+reading is deleted on the hub, the next history refresh prunes it from the phone's local cache while keeping any
+unsynced offline readings and the last cuff reading detected on screen.
 
 ---
 

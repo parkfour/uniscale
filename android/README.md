@@ -10,7 +10,8 @@ The UniScale Android client is an offline-first companion application built with
   * Auto-discovers and connects to Yunmai (M1US), Fitdays (PCB/Icomon), and VeSync/Etekcity scales.
   * Overrides the default metric scale display on Yunmai with imperial pounds using the `0x02` handshake packet.
 * **Viatom BP2 Support:**
-  * Reads systolic, diastolic, and pulse measurements.
+  * Reads systolic, diastolic, and pulse measurements, decoding BP2 file timestamps in local time and deduplicating file copies against live readings.
+  * Shared-cuff safe: persists seen BP2 filenames across restarts, still displays whatever was last detected on the BP tile, and prompts **Save / Not mine** before saving stored cuff-memory readings (and **Accept / Ignore device** for unknown BP monitors). Synced BP readings deleted on the hub are pruned from local history on refresh.
   * Streams real-time 125 Hz Lead-I ECG waveform and renders it on a custom hardware-accelerated Compose canvas.
 * **Garmin Watch Offline Sync:**
   * Reads sleep and workouts from Gadgetbridge's auto-export database (Settings → Data → **Watch**, then pick the file); steps and distance still come through Android Health Connect.

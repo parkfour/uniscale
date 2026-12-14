@@ -82,6 +82,19 @@ Returns historical records filtered by category and query limits.
   * `limit` (optional, default `500`, max `5000`): Maximum entries to return
 * **Response `200 OK`:** Array of matching record objects.
 
+#### `POST /api/history/delete`
+Delete a logged `blood_pressure` or `weight` reading (along with any near-duplicate raw lines that merge into it within 10 minutes) from `measurements.jsonl` atomically.
+* **Payload:**
+  ```json
+  {
+    "type": "blood_pressure",
+    "timestamp": "2026-11-08T12:25:28Z",
+    "systolic": 142,
+    "diastolic": 92
+  }
+  ```
+* **Response `200 OK`:** `{"status": "deleted", "success": true, "removed": 1}` (`"not_found"` if no matching record exists; `400` for other record types).
+
 #### `GET /api/workouts`
 Device-tracked workouts for the dashboard's **Last Workout** tile.
 * **Query Parameters:** `per_sport` (optional, default 5, max 50): how many recent workouts to return per sport.

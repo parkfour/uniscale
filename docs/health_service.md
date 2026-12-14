@@ -138,7 +138,7 @@ uv run uniscale serve --port 8088
 Open `http://localhost:8088` in any browser to access the dashboard:
 * **Dark Cardiac Aesthetic:** High-contrast responsive interface designed for desktop and mobile browsers.
 * **Live ECG Waveform Viewer:** Visualizes 125 Hz Lead-I ECG rhythm recordings.
-* **Telemetry Trends:** Interactive charts for body weight, body fat %, muscle mass, blood pressure (Systolic/Diastolic), and resting heart rate.
+* **Telemetry Trends:** Interactive charts for body weight, body fat %, muscle mass, blood pressure (Systolic/Diastolic), and resting heart rate. Individual blood pressure readings can be deleted directly from the Blood Pressure detail table (`POST /api/history/delete`).
 * **Activity & Workouts:** Daily steps, distance, active minutes, and imported `.FIT` workout tracks.
 * **Biological Longevity & Sleep Panels:** Real-time calculation of PhenoAge biological age, ASCVD risk scores, sleep architecture, and overnight HRV.
 * **This morning (04:00–10:00 local):** a panel at the top with today's weight and its change since the last
