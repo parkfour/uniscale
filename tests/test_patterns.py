@@ -65,7 +65,7 @@ def test_patterns_endpoint_gives_plain_lines(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "get_db_path", lambda: vault)
     body = TestClient(server.app).get("/api/patterns").json()
     assert body["days"] == 90 and body["logged_days"] == 20
-    assert body["patterns"][0]["text"] == "More D(out) → higher next-day systolic BP (132 vs 122.8; r +1.00, 19 days)"
+    assert body["patterns"][0]["text"] == "On days with more D(out), your top blood-pressure number the next day was higher: 132 vs 123 (strong link, 19 days)"
 
 
 def test_log_days_trims_the_table_but_not_the_patterns(tmp_path, monkeypatch):
@@ -145,3 +145,13 @@ def test_workouts_are_drivers(tmp_path, monkeypatch):
     assert any((p["driver"], p["metric"], p["when"]) == ("run distance (km)", "resting HR", "next day")
                and p["r"] < -0.9 for p in data["patterns"])
     assert ",workout_min,run_km,run_pace,peak_hr," in patterns_prompt(data)
+
+
+def test_describe_reads_as_plain_sentences():
+    from uniscale.patterns import describe
+    assert describe({"driver": "run pace (min/km, higher = slower)", "metric": "weight (lb)", "when": "next day",
+                     "avg_high": 139.04, "avg_low": 138.62, "r": 0.45, "days": 8}) == \
+        "On days with a slower run pace, your weight the next day was higher: 139.0 lb vs 138.6 lb (moderate link, 8 days)"
+    assert describe({"driver": "going to Gym", "metric": "resting HR", "when": "same day",
+                     "avg_high": 58.2, "avg_low": 61.9, "r": -0.62, "days": 12}) == \
+        "On days you went to Gym, your resting heart rate that day was lower: 58 bpm vs 62 bpm (strong link, 12 days)"

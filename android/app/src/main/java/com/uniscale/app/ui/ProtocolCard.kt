@@ -21,7 +21,7 @@ fun ProtocolCard(doses: List<Dose>, onToggle: (Dose, Boolean) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Today's Protocol", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                Text("Protocol", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Text(
                     "${doses.count { it.taken }}/${doses.size}",
                     fontSize = 14.sp,

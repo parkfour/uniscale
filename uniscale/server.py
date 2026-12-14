@@ -1181,6 +1181,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         /* Cards that hold their own buttons can't be role=button themselves; their hint is the keyboard entry point. */
         .hint-btn { background: none; border: none; padding: 0; font: inherit; cursor: pointer; }
         .card.clickable:hover .click-hint { opacity: 1; color: var(--accent-blue); }
+        /* Morning panel: 04:00-10:00 local, the weigh-in ritual comes first. */
+        .morning-panel { margin-bottom: 18px; border-top: 3px solid var(--accent-purple); }
+        .morning-panel[hidden] { display: none; }
+        .morning-panel h2 { margin: 0; }
+        .morning-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+        .morning-item { text-align: left; background: var(--surface-well); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; color: var(--text-main); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
+        .morning-item:hover { border-color: var(--hover-border); }
+        .morning-item[hidden] { display: none; }
+        .morning-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+        .morning-value { font-size: 28px; font-weight: 800; line-height: 1.15; }
+        .morning-value.pending { font-size: 16px; font-weight: 600; color: var(--text-muted); line-height: 1.75; }
+        .morning-sub { font-size: 12px; color: var(--text-muted); }
+        /* Medical terms in detail views link to a web search for the term (never the value). */
+        .term-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+        .term-link:hover { color: var(--accent-blue); }
         .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
         .card-title { font-size: 15px; font-weight: 600; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
         .metric-main { font-size: 40px; font-weight: 800; line-height: 1.1; margin-bottom: 4px; }
@@ -1492,7 +1507,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <header>
             <div class="logo-area">
                 <div class="logo">uniscale</div>
-                <span class="badge">Offline Vault</span>
+                
                 <!-- MTLS_BADGE -->
                 <span class="badge interactive" id="user-badge" title="Signed-in user" hidden></span>
             </div>
@@ -1587,17 +1602,28 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <button type="button" id="hub-retry-btn" class="hub-retry-btn" onclick="retryDashboardLoad()">Retry</button>
         </div>
 
+        <!-- Morning panel: shown 04:00-10:00 local by renderMorningPanel(); the cards below keep their order -->
+        <section id="morning-panel" class="card morning-panel" aria-labelledby="morning-title" hidden>
+            <h2 id="morning-title" class="card-title">This morning</h2>
+            <div class="morning-grid">
+                <button type="button" class="morning-item" onclick="openWeightModal()"><span class="morning-label">Weight</span><span class="morning-value" id="mp-weight">--</span><span class="morning-sub" id="mp-weight-sub"></span></button>
+                <button type="button" class="morning-item" onclick="openBpModal()"><span class="morning-label">Blood pressure</span><span class="morning-value" id="mp-bp">--</span><span class="morning-sub" id="mp-bp-sub"></span></button>
+                <button type="button" class="morning-item" onclick="openSleepModal()"><span class="morning-label">Last night's sleep</span><span class="morning-value" id="mp-sleep">--</span><span class="morning-sub" id="mp-sleep-sub"></span></button>
+                <button type="button" class="morning-item" id="mp-doses-item" onclick="openSupplementsModal()" hidden><span class="morning-label">Morning doses</span><span class="morning-value" id="mp-doses">--</span><span class="morning-sub" id="mp-doses-sub"></span></button>
+            </div>
+        </section>
+
         <!-- Top Status Card: Garmin Watch (as requested at the top) -->
         <div class="grid" id="dashboard-grid" aria-busy="true">
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid var(--accent-orange); grid-column: 1 / -1;" onclick="openDeviceModal()">
                 <div class="card-header">
                     <span class="card-title">
                         <span style="color: var(--accent-orange); font-size: 18px;">●</span>
-                        Watch Activity
+                        Activity
                     </span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for daily telemetry ↗</span>
-                        <span class="badge" id="garmin-badge" style="background: rgba(245, 158, 11, 0.15); color: var(--accent-orange); border-color: rgba(245, 158, 11, 0.3);">Active Watch Link</span>
+                        <span class="badge" id="garmin-badge" style="background: rgba(245, 158, 11, 0.15); color: var(--accent-orange); border-color: rgba(245, 158, 11, 0.3);">Watch</span>
                     </div>
                 </div>
                 <div class="garmin-stats" id="garmin-stats">
@@ -1635,7 +1661,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Weight Card -->
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid var(--accent-purple);" onclick="openWeightModal()">
                 <div class="card-header">
-                    <span class="card-title">Weight & Body Composition</span>
+                    <span class="card-title">Weight & body composition</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for trends ↗</span>
                         <span class="badge" id="weight-dev">Yunmai / Scale</span>
@@ -1652,7 +1678,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Blood Pressure Card -->
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid var(--accent-red);" onclick="openBpModal()">
                 <div class="card-header">
-                    <span class="card-title">Blood Pressure & Pulse</span>
+                    <span class="card-title">Blood pressure</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for trends ↗</span>
                         <span class="badge" id="bp-dev">Viatom / Omron</span>
@@ -1667,13 +1693,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Sleep Architecture & Recovery Card -->
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #8b5cf6;" onclick="openSleepModal()">
                 <div class="card-header">
-                    <span class="card-title">Sleep Architecture & Recovery</span>
+                    <span class="card-title">Sleep</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for sleep stages ↗</span>
                         <span class="badge" id="sleep-badge" style="background: rgba(139, 92, 246, 0.15); color: var(--accent-purple);">-- Score</span>
                     </div>
                 </div>
-                <div class="metric-main" id="sleep-duration">-- <span style="font-size: 18px; font-weight: 500;">hrs</span></div>
+                <div class="metric-main" id="sleep-duration">--</div>
                 <div id="sleep-status-chip"></div>
                 <div class="sleep-bar-container" id="sleep-stages-bar">
                     <div class="sleep-seg-deep" style="width: 20%;" title="Deep Sleep"></div>
@@ -1683,8 +1709,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 </div>
                 <div class="metric-sub" id="sleep-breakdown" style="color: var(--text-main); font-weight: 500; font-size: 12px; margin-top: 4px;">Deep: -- • REM: -- • Light: --</div>
                 <div class="metric-sub" style="margin-top: 6px; display: flex; justify-content: space-between;" id="sleep-vitals">
-                    <span id="sleep-hrv">HRV: -- ms</span>
-                    <span id="sleep-spo2">SpO2: --%</span>
+                    <span id="sleep-hrv">HRV --</span>
+                    <span id="sleep-spo2">Blood oxygen --</span>
                     <span id="sleep-date">Awaiting sleep data</span>
                 </div>
             </div>
@@ -1692,7 +1718,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Lead-I ECG Card -->
             <div class="card" style="border-top: 3px solid var(--accent-blue);">
                 <div class="card-header">
-                    <span class="card-title">Lead-I ECG (Viatom BP2)</span>
+                    <span class="card-title">ECG</span>
                     <span class="badge" id="ecg-hr">-- bpm</span>
                 </div>
                 <div class="canvas-container">
@@ -1707,13 +1733,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Daily Protocol & Supplements Tracker Card -->
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #f59e0b;" onclick="openSupplementsModal()">
                 <div class="card-header">
-                    <span class="card-title">Daily Protocol & Supplements</span>
+                    <span class="card-title">Protocol</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click to edit & review ↗</span>
                         <span class="badge" id="supp-badge" style="background: rgba(245, 158, 11, 0.15); color: var(--accent-orange);">--</span>
                     </div>
                 </div>
-                <div class="metric-main" id="supp-progress-val">--% <span style="font-size: 18px; font-weight: 500;">Adherence</span></div>
+                <div class="metric-main" id="supp-progress-val">--</div>
                 <div id="supp-quick-checklist" style="margin-top: 8px;">
                     <div style="font-size: 12px; color: var(--text-muted);">Loading active stack...</div>
                 </div>
@@ -1742,7 +1768,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 <div class="card-header">
                     <span class="card-title">
                         <span style="color: #6366f1; font-size: 18px;">●</span>
-                        Dwell Places (>1 hr)
+                        Places
                     </span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <button type="button" class="click-hint hint-btn" onclick="event.stopPropagation(); openPlacesModal()">Click for places & map ↗</button>
@@ -1773,7 +1799,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Clinical Labs & Blood Biomarkers Card -->
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #10b981;" onclick="openLabModal()">
                 <div class="card-header">
-                    <span class="card-title">Clinical Labs & Biomarkers</span>
+                    <span class="card-title">Lab results</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for panel ↗</span>
                         <span class="badge" id="lab-provider" style="background: rgba(16, 185, 129, 0.15); color: var(--accent-green);">--</span>
@@ -1788,7 +1814,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Sovereign Genomics & Pharmacogenomics Card -->
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #ec4899;" onclick="openGenomicsModal()">
                 <div class="card-header">
-                    <span class="card-title">Genomics & Pharmacogenomics</span>
+                    <span class="card-title">DNA</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for profile ↗</span>
                         <span class="badge" id="gen-badge" style="background: rgba(236, 72, 153, 0.15); color: var(--accent-pink);">DNA</span>
@@ -1798,22 +1824,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 <div class="metric-sub" id="gen-highlights" style="color: var(--text-main); font-weight: 500; font-size: 12px; margin-top: 6px;">
                     Awaiting raw DNA import
                 </div>
-                <div class="metric-sub" style="margin-top: 8px;" id="gen-footer">100% Offline Sovereign DNA Screening</div>
+                <div class="metric-sub" style="margin-top: 8px;" id="gen-footer"></div>
             </div>
 
             <!-- Biological Age & Longevity Card -->
             <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #06b6d4;" onclick="openLongevityModal()">
                 <div class="card-header">
-                    <span class="card-title">Biological Age & Longevity</span>
+                    <span class="card-title">Biological age</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for trajectory ↗</span>
                         <span class="badge" id="longevity-badge" style="background: rgba(6, 182, 212, 0.15); color: var(--accent-blue); border-color: rgba(6, 182, 212, 0.3);">--</span>
                     </div>
                 </div>
-                <div class="metric-main" id="pheno-age-val">-- <span style="font-size: 18px; font-weight: 500;">PhenoAge</span></div>
+                <div class="metric-main" id="pheno-age-val">-- <span style="font-size: 18px; font-weight: 500;">yrs biological age</span></div>
                 <div class="metric-sub" id="pheno-age-sub" style="color: var(--accent-green); font-weight: 600;">Awaiting lab results</div>
                 <div class="metric-sub" style="margin-top: 4px; opacity: 0.75;" id="pheno-age-basis"></div>
-                <div class="metric-sub" style="margin-top: 8px;" id="ascvd-summary">10-Yr ASCVD Risk: --</div>
+                <div class="metric-sub" style="margin-top: 8px;" id="ascvd-summary">10-year heart disease & stroke risk: --</div>
             </div>
         </div>
 
@@ -2096,11 +2122,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     const lData = esc(await lRes.json());
                     if (lData && lData.current) {
                         const cur = lData.current;
-                        document.getElementById('pheno-age-val').innerHTML = `${cur.phenotypic_age} <span style="font-size: 18px; font-weight: 500;">PhenoAge</span>`;
+                        document.getElementById('pheno-age-val').innerHTML = `${cur.phenotypic_age} <span style="font-size: 18px; font-weight: 500;">yrs biological age</span>`;
                         document.getElementById('pheno-age-sub').innerText = `${Math.abs(cur.biological_age_delta)} years ${cur.biological_age_delta <= 0 ? 'younger' : 'older'} than calendar age (${cur.chronological_age})`;
                         document.getElementById('longevity-badge').innerText = `${cur.biological_age_delta} Yrs`;
                         const names = {lymphocytes: 'lymphocyte %', crp: 'CRP'};
-                        let basis = `${cur.markers_measured}/9 PhenoAge markers measured`;
+                        let basis = `${cur.markers_measured} of 9 blood markers measured`;
                         if (cur.assumed_markers && cur.assumed_markers.length) {
                             basis += `; ${cur.assumed_markers.map(k => names[k] || k).join(', ')} assumed`;
                             if (cur.phenotypic_age_range) basis += ` (could be ${cur.phenotypic_age_range[0]}–${cur.phenotypic_age_range[1]})`;
@@ -2108,9 +2134,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         const b = cur.body;
                         if (b) basis += ` · BMI ${b.bmi}${b.body_fat_percent ? `, body fat ${b.body_fat_percent}%` : ''} (${b.date})`;
                         document.getElementById('pheno-age-basis').innerText = basis;
-                        document.getElementById('ascvd-summary').innerText = `10-Yr ASCVD Risk: ${pct(cur.ten_year_ascvd_risk)} (${cur.ascvd_category})`;
+                        document.getElementById('ascvd-summary').innerText = `10-year heart disease & stroke risk: ${pct(cur.ten_year_ascvd_risk)} (${cur.ascvd_category})`;
                     } else if (lData && lData.error) {
-                        document.getElementById('pheno-age-sub').innerText = lData.error;
+                        // The hub's message names a CLI command; on the dashboard, point at the Profile button instead.
+                        document.getElementById('pheno-age-sub').innerText = /date of birth/i.test(lData.error)
+                            ? 'Add your date of birth under Profile to see your biological age' : lData.error;
                     }
                 } catch (le) {
                     console.error("Longevity metric error:", le);
@@ -2135,8 +2163,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 if (data.latest_sleep) {
                     const sl = data.latest_sleep;
                     const durHrsNum = Number(sl.duration_hours || (sl.duration_seconds / 3600));
-                    const durHrs = sl.duration_hours || durHrsNum.toFixed(1);
-                    document.getElementById('sleep-duration').innerHTML = `${durHrs} <span style="font-size: 18px; font-weight: 500;">hrs</span>`;
+                    const durMin = Math.round(durHrsNum * 60);
+                    document.getElementById('sleep-duration').innerHTML = isNaN(durMin) ? '--'
+                        : `${Math.floor(durMin / 60)} <span style="font-size: 18px; font-weight: 500;">h</span> ${durMin % 60} <span style="font-size: 18px; font-weight: 500;">m</span>`;
                     const slChip = document.getElementById('sleep-status-chip');
                     if (slChip && !isNaN(durHrsNum)) {
                         const cls = durHrsNum >= 7 && durHrsNum <= 9 ? 'normal' : (durHrsNum >= 6 ? 'warn' : 'alert');
@@ -2165,8 +2194,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         `;
                     }
                     document.getElementById('sleep-breakdown').innerText = `Deep: ${deepM}m (${deepPct}%) • REM: ${remM}m (${remPct}%) • Light: ${lightM}m`;
-                    document.getElementById('sleep-hrv').innerText = sl.hrv_rmssd_ms ? `HRV: ${sl.hrv_rmssd_ms} ms` : 'HRV: --';
-                    document.getElementById('sleep-spo2').innerText = sl.avg_spo2 ? `SpO2: ${sl.avg_spo2}%` : 'SpO2: --';
+                    document.getElementById('sleep-hrv').innerText = sl.hrv_rmssd_ms ? `HRV ${sl.hrv_rmssd_ms} ms` : 'HRV --';
+                    document.getElementById('sleep-spo2').innerText = sl.avg_spo2 ? `Blood oxygen ${sl.avg_spo2}%` : 'Blood oxygen --';
                     const sleepDate = sl.date || (sl.timestamp || '').substring(0, 10);
                     applyFreshness('sleep-date', sleepDate, sleepDate, 2);
                 }
@@ -2174,10 +2203,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 // Daily Protocol & Supplements Tracker Card
                 if (data.supplements) {
                     const sup = data.supplements;
-                    document.getElementById('supp-badge').innerText = `${sup.completed_count}/${sup.total_count} Taken`;
-                    document.getElementById('supp-progress-val').innerHTML = `${sup.completion_rate_percent}% <span style="font-size: 18px; font-weight: 500;">Adherence</span>`;
+                    document.getElementById('supp-badge').innerText = `${sup.completed_count}/${sup.total_count} taken`;
+                    document.getElementById('supp-progress-val').innerHTML = sup.total_count
+                        ? `${sup.completed_count} of ${sup.total_count} <span style="font-size: 18px; font-weight: 500;">taken today</span>`
+                        : '<span style="font-size: 18px; font-weight: 600; color: var(--text-muted);">No supplements set up yet</span>';
+                    if (!sup.total_count) document.getElementById('supp-quick-checklist').innerHTML = '<div style="font-size: 13px; color: var(--text-muted);">Open this card to add your first one.</div>';
                     const checkContainer = document.getElementById('supp-quick-checklist');
-                    if (checkContainer && sup.checklist) {
+                    if (checkContainer && sup.checklist && sup.checklist.length) {
                         checkContainer.innerHTML = '';
                         // Open doses first (in day order), so the tile shows what's still to take.
                         [...sup.checklist].sort((a, b) => a.taken_today - b.taken_today).slice(0, 3).forEach(item => {
@@ -2248,6 +2280,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     .sort((a, b) => b.ms - a.ms)[0];
                 applyFreshness('sync-status', 'Newest reading', newest && newest.t, 1);
                 if (!newest) document.getElementById('sync-status').innerText = 'No readings yet';
+                lastSummary = data;
+                renderMorningPanel(data);
             } catch (e) {
                 console.error("Summary error:", e);
                 showHubError(`Failed to load health summary (${e.message || 'network error'}).`);
@@ -2517,6 +2551,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 }
                 el.innerText = parts.join(' · ');
                 drawSparkline('weight-spark', recs.slice().reverse().map(toLb));
+                renderMorningPanel(lastSummary);  // the panel shows the same change vs the last weigh-in
             } catch (_) { weightDeltaFor = null; }  // retry on the next poll
         }
 
@@ -2990,7 +3025,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
                         html += `
                             <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                                <td style="padding: 8px 8px; font-weight: 600;">${v.name}</td>
+                                <td style="padding: 8px 8px; font-weight: 600;">${termLink(v.name, v.name + ' blood test')}</td>
                                 ${yearCells}
                                 <td style="padding: 8px 8px; text-align: center;"><span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; ${badgeStyle}">${badgeText}</span></td>
                                 <td style="padding: 8px 8px; text-align: right; color: var(--text-muted); font-size: 12px;">${v.reference_range || '--'}</td>
@@ -3042,7 +3077,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         async function openLongevityModal() {
             currentModalType = 'longevity';
             document.getElementById('modalTitle').innerText = 'Biological Age & Longevity Matrix';
-            document.getElementById('modalSubtitle').innerText = 'Morgan Levine PhenoAge (9 blood biomarkers) & ACC/AHA 10-Year ASCVD Risk Profile';
+            document.getElementById('modalSubtitle').innerHTML = `Biological age from 9 blood markers (${termLink('PhenoAge', 'Levine PhenoAge biological age')}) and 10-year risk of heart disease or stroke (${termLink('ASCVD risk', 'ACC AHA 10-year ASCVD risk')})`;
             document.getElementById('modalFilterRow').style.display = 'none';
             document.getElementById('modalChartCard').style.display = 'none';
             document.getElementById('modalDeviceTelemetry').style.display = 'block';
@@ -3202,9 +3237,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
         // Red only when clearly abnormal: a resting rate in the 40s is normal for a trained athlete.
         // One AHA-category classifier for the BP card and its modal, so they can never disagree.
+        // A web search for a medical term: only the term is sent, and no referrer reveals the dashboard.
+        function termLink(term, query) {
+            const raw = new DOMParser().parseFromString(String(term), 'text/html').documentElement.textContent;
+            const q = encodeURIComponent(query || raw);
+            return `<a class="term-link" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener noreferrer" title="Search the web for ${raw.replace(/"/g, '&quot;')}">${term}</a>`;
+        }
         function classifyBp(sys, dia) {
-            if (sys >= 140 || dia >= 90) return { short: 'Stage 2 HTN', label: 'Stage 2 HTN (≥140/90)', cls: 'alert' };
-            if (sys >= 130 || dia >= 80) return { short: 'Stage 1 HTN', label: 'Stage 1 HTN (130–139/80–89)', cls: 'warn' };
+            if (sys >= 140 || dia >= 90) return { short: 'High, stage 2', label: 'High blood pressure, stage 2 (≥140/90)', cls: 'alert' };
+            if (sys >= 130 || dia >= 80) return { short: 'High, stage 1', label: 'High blood pressure, stage 1 (130–139/80–89)', cls: 'warn' };
             if (sys >= 120) return { short: 'Elevated', label: 'Elevated (120–129/<80)', cls: 'warn' };
             if (sys < 90 || dia < 60) return { short: 'Low', label: 'Low (<90/60)', cls: 'warn' };
             return { short: 'Normal', label: 'Normal (<120/80)', cls: 'normal' };
@@ -3226,6 +3267,74 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             }
             const days = Math.max(0, Math.floor(diffMs / 86400000));
             return { label: days === 0 ? 'today' : `${days}d ago`, days };
+        }
+        // Morning panel window, local hours [start, end).
+        const MORNING_START_HOUR = 4, MORNING_END_HOUR = 10;
+        let lastSummary = null;
+        function isLocalToday(tsOrDate) {
+            if (!tsOrDate) return false;
+            const raw = String(tsOrDate);
+            const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + 'T12:00:00') : new Date(raw);
+            return !isNaN(d) && d.toLocaleDateString('en-CA') === new Date().toLocaleDateString('en-CA');
+        }
+        function fmtHoursMinutes(hours) {
+            const m = Math.round(hours * 60);
+            return `${Math.floor(m / 60)} h ${m % 60} m`;
+        }
+        // Summary data is already HTML-escaped by esc(), so innerHTML is safe here.
+        function renderMorningPanel(data) {
+            const panel = document.getElementById('morning-panel');
+            if (!panel || !data) return;
+            const hour = new Date().getHours();
+            panel.hidden = !(hour >= MORNING_START_HOUR && hour < MORNING_END_HOUR);
+            if (panel.hidden) return;
+            const set = (id, html, pending) => {
+                const el = document.getElementById(id);
+                el.innerHTML = html;
+                if (pending !== undefined) el.classList.toggle('pending', pending);
+            };
+            const ago = ts => { const a = fmtRelativeAge(ts); return a ? a.label : ''; };
+
+            const w = data.latest_weight;
+            const lb = r => r.weight_lb || (r.weight_kg * 2.20462).toFixed(1);
+            if (w && isLocalToday(w.timestamp)) {
+                set('mp-weight', `${lb(w)} lb`, false);
+                set('mp-weight-sub', document.getElementById('weight-delta').textContent.split(' · ')[0] || 'Weighed today');
+            } else {
+                set('mp-weight', 'Not weighed yet today', true);
+                set('mp-weight-sub', w ? `Last: ${lb(w)} lb, ${ago(w.timestamp)}` : '');
+            }
+
+            const bp = data.latest_bp;
+            if (bp && isLocalToday(bp.timestamp)) {
+                set('mp-bp', `${bp.systolic}/${bp.diastolic}`, false);
+                set('mp-bp-sub', classifyBp(bp.systolic, bp.diastolic).short + (bp.pulse ? ` · pulse ${bp.pulse}` : ''));
+            } else {
+                set('mp-bp', 'Not taken yet today', true);
+                set('mp-bp-sub', bp ? `Last: ${bp.systolic}/${bp.diastolic}, ${ago(bp.timestamp)}` : '');
+            }
+
+            // A night is dated by the day it ends on or the day it starts on, depending on the source: accept both.
+            const sl = data.latest_sleep;
+            const slDate = sl && (sl.date || (sl.timestamp || '').substring(0, 10));
+            const yesterday = new Date(Date.now() - 86400000).toLocaleDateString('en-CA');
+            const hrs = sl ? Number(sl.duration_hours || (sl.duration_seconds / 3600)) : NaN;
+            if (sl && (isLocalToday(slDate) || slDate === yesterday) && !isNaN(hrs)) {
+                set('mp-sleep', fmtHoursMinutes(hrs), false);
+                const score = sl.sleep_score || (sl.estimated_sleep_score && `~${sl.estimated_sleep_score}`);
+                set('mp-sleep-sub', score ? `Sleep score ${score}` : '');
+            } else {
+                set('mp-sleep', 'No data for last night', true);
+                set('mp-sleep-sub', 'The watch may not have synced yet');
+            }
+
+            const doses = ((data.supplements && data.supplements.checklist) || []).filter(i => i.slot === 'wake' || i.slot === 'breakfast');
+            document.getElementById('mp-doses-item').hidden = doses.length === 0;
+            if (doses.length) {
+                const open = doses.filter(i => !i.taken_today);
+                set('mp-doses', `${doses.length - open.length} of ${doses.length}`, false);
+                set('mp-doses-sub', open.length ? `Next: ${open.slice(0, 2).map(i => i.name).join(', ')}${open.length > 2 ? '…' : ''}` : 'All taken');
+            }
         }
         function applyFreshness(elId, displayText, tsOrDate, staleDays) {
             const el = document.getElementById(elId);
@@ -3609,7 +3718,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         async function openSleepModal() {
             currentModalType = 'sleep';
             document.getElementById('modalTitle').innerText = 'Sleep Architecture & Autonomic Recovery';
-            document.getElementById('modalSubtitle').innerText = 'Garmin PPG sleep stages (Deep, REM, Light), nocturnal SpO2 & HRV rMSSD';
+            document.getElementById('modalSubtitle').innerHTML = `Sleep stages (deep, ${termLink('REM', 'REM sleep')}, light), overnight blood oxygen (${termLink('SpO2')}) and heart-rate variability (${termLink('HRV', 'heart rate variability HRV')})`;
             document.getElementById('modalFilterRow').style.display = 'none';
             document.getElementById('modalChartCard').style.display = 'none';
             document.getElementById('modalDeviceTelemetry').style.display = 'block';
@@ -4280,7 +4389,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
                         const tr = document.createElement('tr');
                         tr.innerHTML = `
-                            <td style="font-weight: 700; color: var(--accent-pink);">${f.gene || 'Locus'}</td>
+                            <td style="font-weight: 700; color: var(--accent-pink);">${f.gene ? termLink(f.gene, f.gene + ' gene') : 'Locus'}</td>
                             <td><a href="https://www.snpedia.com/index.php/${f.rsid}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-blue); text-decoration: underline; font-weight: 600;">${f.rsid}</a></td>
                             <td style="font-weight: 700; color: ${f.magnitude >= 4 ? '#ef4444' : '#f59e0b'};">${f.magnitude.toFixed(1)}</td>
                             <td>${reputeBadge}</td>
@@ -4307,7 +4416,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     variants.forEach(v => {
                         const tr = document.createElement('tr');
                         tr.innerHTML = `
-                            <td style="font-weight: 700; color: var(--accent-pink);">${v.gene}</td>
+                            <td style="font-weight: 700; color: var(--accent-pink);">${termLink(v.gene, v.gene + ' gene')}</td>
                             <td style="color: var(--accent-blue); font-weight: 600;">${v.rsid} (${v.genotype})</td>
                             <td style="text-transform: uppercase; font-size: 11px; color: var(--text-muted);">${v.category}</td>
                             <td style="font-weight: 600;">${v.status}</td>

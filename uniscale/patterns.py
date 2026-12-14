@@ -245,13 +245,44 @@ def find_patterns(log: Dict[str, Any]) -> List[Dict[str, Any]]:
     return found[:MAX_PATTERNS]
 
 
+# Plain names for the pattern card (METRICS labels are written for the model).
+# Metric label -> (plain name, unit, decimals; None = whole numbers from 20 up, one decimal below).
+PLAIN_METRIC = {
+    "weight (lb)": ("weight", " lb", 1),
+    "systolic BP": ("top blood-pressure number", "", None),
+    "diastolic BP": ("bottom blood-pressure number", "", None),
+    "resting HR": ("resting heart rate", " bpm", None),
+    "sleep (h)": ("sleep", " h", 1),
+    "nightly HRV (ms)": ("overnight heart-rate variability", " ms", None),
+    "sleep score": ("sleep score", "", None),
+    "steps": ("steps", "", None),
+}
+# Driver label -> what "on days with ..." says (counters and hours away read fine as "more <label>").
+PLAIN_DRIVER = {
+    "run distance (km)": "a longer run",
+    "run pace (min/km, higher = slower)": "a slower run pace",
+    "workout peak HR": "a higher workout peak heart rate",
+}
+
+
+def _num(v: float, decimals: Optional[int] = None) -> str:
+    """Rounded for reading: fixed decimals when given, else whole numbers from 20 up and one decimal below."""
+    if decimals is not None:
+        return f"{v:,.{decimals}f}"
+    return f"{round(v):,}" if abs(v) >= 20 else f"{round(v, 1):g}"
+
+
 def describe(p: Dict[str, Any]) -> str:
-    """One plain line for a pattern, e.g. "More D(out) → higher next-day systolic BP (129.7 vs 124.1; r +0.52, 13 days)"."""
-    going = p["driver"].startswith("going to")
-    who = ("G" + p["driver"][1:]) if going else f"More {p['driver']}"
-    way = "higher" if p["avg_high"] > p["avg_low"] else "lower" if p["avg_high"] < p["avg_low"] else "unchanged"
-    return (f"{who} → {way} {p['when'].replace(' ', '-')} {p['metric']} "
-            f"({p['avg_high']:g} vs {p['avg_low']:g}; r {p['r']:+.2f}, {p['days']} days)")
+    """One plain sentence for a pattern, e.g. "On days with more D(out), your top blood-pressure number the
+    next day was higher: 130 vs 124 (strong link, 13 days)"."""
+    going = p["driver"].startswith("going to ")
+    who = f"On days you went to {p['driver'][9:]}" if going else f"On days with {PLAIN_DRIVER.get(p['driver'], 'more ' + p['driver'])}"
+    metric, unit, dec = PLAIN_METRIC.get(p["metric"], (p["metric"], "", None))
+    when = "that day" if p["when"] == "same day" else "the next day"
+    way = "higher" if p["avg_high"] > p["avg_low"] else "lower" if p["avg_high"] < p["avg_low"] else "no different"
+    strength = "strong" if abs(p["r"]) >= 0.6 else "moderate" if abs(p["r"]) >= 0.4 else "weak"
+    return (f"{who}, your {metric} {when} was {way}: {_num(p['avg_high'], dec)}{unit} vs {_num(p['avg_low'], dec)}{unit} "
+            f"({strength} link, {p['days']} days)")
 
 
 def build_patterns(db_path: str, records: List[Dict[str, Any]]) -> Dict[str, Any]:

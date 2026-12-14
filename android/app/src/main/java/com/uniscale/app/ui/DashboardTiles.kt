@@ -3,6 +3,7 @@ package com.uniscale.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -152,6 +153,12 @@ internal fun dayAge(date: String, today: java.time.LocalDate = java.time.LocalDa
     }
 }
 
+/** "4 h 40 m" rather than decimal hours. */
+internal fun hoursMinutes(seconds: Long): String {
+    val m = (seconds + 30) / 60
+    return "${m / 60} h ${m % 60} m"
+}
+
 private fun Float.trim1() = if (this % 1f == 0f) toInt().toString() else "%.1f".format(this)
 
 /** "steps today" only when the watch data really is today's; otherwise say which day it is. */
@@ -173,7 +180,7 @@ fun WatchHalf(a: WatchActivityData?, modifier: Modifier) = HalfTile(
 @Composable
 fun SleepHalf(s: SleepData?, modifier: Modifier) = HalfTile(
     "Sleep", Icons.Default.Bedtime, UniScaleTheme.colors.purple,
-    big = s?.takeIf { it.durationSeconds > 0 }?.let { "${it.durationHours} h" },
+    big = s?.takeIf { it.durationSeconds > 0 }?.let { hoursMinutes(it.durationSeconds) },
     details = listOfNotNull(
         s?.let { sl -> (sl.deviceSleepScore?.let { "Score $it" } ?: sl.estimatedSleepScore?.let { "Score ~$it" }) },
         s?.let { "Deep ${it.deepSleepMinutes}m · REM ${it.remSleepMinutes}m" },
@@ -199,7 +206,7 @@ fun WeightHalf(w: WeightData?, unit: String, modifier: Modifier) = HalfTile(
 
 /** AHA blood-pressure categories, the same bands the web hub uses. */
 enum class BpLevel(val label: String) {
-    LOW("Low (<90/60)"), NORMAL("Normal"), ELEVATED("Elevated"), STAGE1("Stage 1 HTN"), STAGE2("Stage 2 HTN")
+    LOW("Low (<90/60)"), NORMAL("Normal"), ELEVATED("Elevated"), STAGE1("High, stage 1"), STAGE2("High, stage 2")
 }
 
 fun bpLevel(systolic: Int, diastolic: Int): BpLevel = when {
@@ -283,7 +290,7 @@ fun CounterHalf(counter: CounterState, modifier: Modifier = Modifier) = HalfTile
 fun PlacesHalf(places: List<DwellPlace>, modifier: Modifier = Modifier) {
     val active = places.filter { !it.isDeleted }
     HalfTile(
-        "Places (>1h)", Icons.Default.Place, UniScaleTheme.colors.indigo,
+        "Places", Icons.Default.Place, UniScaleTheme.colors.indigo,
         big = if (active.isEmpty()) null else "${active.size} Places",
         details = if (active.isEmpty()) emptyList() else active.take(2).map { p ->
             val label = p.name ?: "${"%.2f".format(p.avgLat)}, ${"%.2f".format(p.avgLon)}"
@@ -302,7 +309,7 @@ fun ProtocolScreen(doses: List<Dose>, onToggle: (Dose, Boolean) -> Unit, onDone:
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Today's Protocol") },
+                title = { Text("Protocol") },
                 actions = { TextButton(onClick = onDone) { Text("Done", fontWeight = FontWeight.SemiBold) } }
             )
         }
@@ -324,11 +331,7 @@ fun WatchFull(watchActivity: WatchActivityData?, modifier: Modifier = Modifier) 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.DirectionsRun, contentDescription = null, tint = UniScaleTheme.colors.amber)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Watch Activity", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Spacer(modifier = Modifier.weight(1f))
-                Badge(containerColor = UniScaleTheme.colors.emerald.copy(alpha = 0.2f)) {
-                    Text("Local Sync", color = UniScaleTheme.colors.emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                Text("Activity", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -439,7 +442,7 @@ fun SleepFull(latestSleep: SleepData?, modifier: Modifier = Modifier) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "${latestSleep.durationHours} hrs",
+                            text = hoursMinutes(latestSleep.durationSeconds),
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -510,7 +513,16 @@ fun SleepFull(latestSleep: SleepData?, modifier: Modifier = Modifier) {
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "Deep: ${deepM}m • REM: ${remM}m • Light: ${lightM}m" + if (latestSleep.hrvRmssdMs != null) " • HRV: ${latestSleep.hrvRmssdMs}ms" else "",
+                    buildAnnotatedString {
+                        append("Deep ${deepM}m • ")
+                        appendTerm("REM", "REM sleep")
+                        append(" ${remM}m • Light ${lightM}m")
+                        latestSleep.hrvRmssdMs?.let {
+                            append(" • ")
+                            appendTerm("HRV", "heart rate variability HRV")
+                            append(" $it ms")
+                        }
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.outline
                 )
@@ -597,9 +609,9 @@ fun WeightFull(weight: WeightData?, modifier: Modifier = Modifier, previous: Wei
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             BiaStatBadge(label = "Bone", value = "${weight.boneMassLb ?: "--"} lb", color = UniScaleTheme.colors.slate)
-                            BiaStatBadge(label = "Visceral", value = "${weight.visceralFat ?: "--"}", color = UniScaleTheme.colors.red)
-                            BiaStatBadge(label = "BMR", value = "${weight.bmrKcal ?: "--"} kcal", color = UniScaleTheme.colors.pink)
-                            BiaStatBadge(label = "Impedance", value = "${weight.impedance ?: "--"} Ω", color = MaterialTheme.colorScheme.primary)
+                            BiaStatBadge(label = "Visceral fat", query = "visceral fat rating", value = "${weight.visceralFat ?: "--"}", color = UniScaleTheme.colors.red)
+                            BiaStatBadge(label = "BMR", query = "basal metabolic rate BMR", value = "${weight.bmrKcal ?: "--"} kcal", color = UniScaleTheme.colors.pink)
+                            BiaStatBadge(label = "Impedance", query = "bioelectrical impedance body composition", value = "${weight.impedance ?: "--"} Ω", color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 } else if (weight.impedance != null) {
@@ -683,7 +695,7 @@ fun EcgFull(ecg: EcgData?, tall: Boolean, modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Favorite, contentDescription = null, tint = UniScaleTheme.colors.sky)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Lead-I ECG (Viatom BP2)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("ECG", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Spacer(modifier = Modifier.weight(1f))
                 if (ecg != null) {
                     Text(if (ecg.heartRate > 0) "${ecg.heartRate} bpm" else "-- bpm", fontWeight = FontWeight.Bold, color = UniScaleTheme.colors.sky)
@@ -706,9 +718,6 @@ fun EcgFull(ecg: EcgData?, tall: Boolean, modifier: Modifier = Modifier) {
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.outline
                 )
-                if (ecg != null) {
-                    Text("125 Hz Lead-I", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
-                }
             }
         }
     }
@@ -729,10 +738,6 @@ fun CounterFull(
                 Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = UniScaleTheme.colors.sky)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(counter.title ?: "Counter", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Spacer(modifier = Modifier.weight(1f))
-                Badge(containerColor = UniScaleTheme.colors.sky.copy(alpha = 0.2f)) {
-                    Text("Daily", color = UniScaleTheme.colors.sky, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
             }
 
             if (counter.elements.isEmpty()) {
@@ -853,11 +858,8 @@ fun PlacesFull(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Place, contentDescription = null, tint = UniScaleTheme.colors.indigo)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Places (>1 hr)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("Places", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Spacer(modifier = Modifier.weight(1f))
-                Badge(containerColor = UniScaleTheme.colors.indigo.copy(alpha = 0.2f)) {
-                    Text("OwnTracks", color = UniScaleTheme.colors.indigo, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))

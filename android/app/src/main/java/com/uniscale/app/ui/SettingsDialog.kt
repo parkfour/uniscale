@@ -473,7 +473,7 @@ fun SettingsDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Fitdays / Leaone Scales", fontWeight = FontWeight.Medium)
-                            Text("Broadcast protocol (0xFFB0 / 0xFFF0)", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                            Text("Sends its readings by broadcast · 0xFFB0 / 0xFFF0", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
                         }
                         Switch(
                             checked = enableFitdays,
@@ -503,7 +503,7 @@ fun SettingsDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Viatom BP2 (BP & ECG)", fontWeight = FontWeight.Medium)
-                            Text("NIBP cuff and Lead-I ECG waveform stream", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                            Text("Blood-pressure cuff and ECG", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
                         }
                         Switch(
                             checked = enableViatomBp2,
@@ -518,7 +518,7 @@ fun SettingsDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Omron BP Monitors", fontWeight = FontWeight.Medium)
-                            Text("Standard GATT Blood Pressure 0x1810", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                            Text("Any standard Bluetooth blood-pressure monitor · 0x1810", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
                         }
                         Switch(
                             checked = enableOmron,

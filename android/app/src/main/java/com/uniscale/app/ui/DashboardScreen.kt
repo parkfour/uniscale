@@ -90,6 +90,10 @@ fun DashboardScreen(
     // The reading before the shown one. A minute's gap skips the live reading's own stored copy.
     val prevWeight = shownWeight?.let { s -> historyWeights.filter { it.timestamp < s.timestamp.minusSeconds(60) }.maxByOrNull { it.timestamp } }
     val prevBp = shownBp?.let { s -> historyBp.filter { it.timestamp < s.timestamp.minusSeconds(60) }.maxByOrNull { it.timestamp } }
+    // Ticks once a minute so the morning panel appears at 04:00 and goes at 10:00 while the screen sits open.
+    val morningNow by produceState(java.time.ZonedDateTime.now()) {
+        while (true) { delay(60_000L); value = java.time.ZonedDateTime.now() }
+    }
     val bpMeasuring = statusText.takeIf { it.startsWith("Measuring BP") }
 
     // A measurement in progress expands its tile, which stays open until tapped. Within a minute of
@@ -136,10 +140,6 @@ fun DashboardScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("uniscale", fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                            Text("Health Hub", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
                     }
                 },
                 actions = {
@@ -222,6 +222,21 @@ fun DashboardScreen(
                         }
                     }
                 }
+            }
+
+            // "This morning" panel, 04:00-10:00 local; outside that window the layout is unchanged.
+            if (isMorning(morningNow.hour)) item {
+                    MorningPanel(
+                        cells = morningCells(shownWeight, prevWeight, config.preferredUnit, shownBp, latestSleep, doses, morningNow),
+                        onOpen = { label ->
+                            when (label) {
+                                "Weight" -> expandedMid = Tile.WEIGHT
+                                "Blood pressure" -> expandedMid = Tile.BP
+                                "Last night's sleep" -> expandedTop = Tile.SLEEP
+                                else -> showProtocol = true
+                            }
+                        }
+                    )
             }
 
             // Activity | Sleep
@@ -370,7 +385,7 @@ fun DashboardScreen(
 }
 
 @Composable
-fun BiaStatBadge(label: String, value: String, color: Color) {
+fun BiaStatBadge(label: String, value: String, color: Color, query: String? = null) {
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = color.copy(alpha = 0.12f)
@@ -380,7 +395,8 @@ fun BiaStatBadge(label: String, value: String, color: Color) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(value, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = color)
-            Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
+            if (query != null) TermText(label, query, fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+            else Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
         }
     }
 }

@@ -25,3 +25,16 @@ class TileAgeTest {
         assertNull(dayAge("", today))
     }
 }
+
+class PlainWordingTest {
+    @org.junit.Test
+    fun `sleep shows hours and minutes`() {
+        org.junit.Assert.assertEquals("4 h 40 m", hoursMinutes(4 * 3600L + 40 * 60))
+        org.junit.Assert.assertEquals("7 h 0 m", hoursMinutes(7 * 3600L + 10))
+    }
+
+    @org.junit.Test
+    fun `term search sends only the term`() {
+        org.junit.Assert.assertEquals("https://www.google.com/search?q=heart+rate+variability+HRV", termSearchUrl("heart rate variability HRV"))
+    }
+}
