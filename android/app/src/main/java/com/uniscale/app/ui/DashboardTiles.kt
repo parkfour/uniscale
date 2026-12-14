@@ -1,6 +1,13 @@
 package com.uniscale.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.buildAnnotatedString
@@ -81,9 +88,10 @@ fun TileRow(
     half: @Composable (Tile, Modifier) -> Unit,
     full: @Composable (Tile, Modifier) -> Unit
 ) {
-    when (expanded) {
-        left, right -> full(expanded, Modifier.expandableTileClickable(expanded = true) { onToggle(expanded) })
-        else -> Row(
+    TileSwap(open = expanded.takeIf { it == left || it == right }) { open ->
+        if (open != null) {
+            full(open, Modifier.expandableTileClickable(expanded = true) { onToggle(open) })
+        } else Row(
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -91,6 +99,19 @@ fun TileRow(
             half(right, Modifier.weight(1f).fillMaxHeight().expandableTileClickable(expanded = false) { onToggle(right) })
         }
     }
+}
+
+/** Swaps a tile row between its halves and an expanded tile with a short fade and grow, so a tap shows at once. */
+@Composable
+fun <T> TileSwap(open: T, content: @Composable (T) -> Unit) {
+    AnimatedContent(
+        targetState = open,
+        transitionSpec = {
+            (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(220), initialScale = 0.96f)) togetherWith
+                fadeOut(tween(90)) using SizeTransform(clip = false)
+        },
+        label = "tileSwap"
+    ) { content(it) }
 }
 
 /** A half-width tile: title, one big value, and a few detail lines under it. */
@@ -102,7 +123,8 @@ fun HalfTile(
     big: String?,
     details: List<String>,
     empty: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listOnly: Boolean = false  // no big value: the detail lines are the content (e.g. the newest places)
 ) {
     ElevatedCard(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -112,7 +134,11 @@ fun HalfTile(
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(modifier = Modifier.height(10.dp))
-            if (big == null) {
+            if (listOnly && details.isNotEmpty()) {
+                details.forEach {
+                    Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else if (big == null) {
                 Text(empty, fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
             } else {
                 Text(big, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -286,18 +312,23 @@ fun CounterHalf(counter: CounterState, modifier: Modifier = Modifier) = HalfTile
     modifier = modifier
 )
 
+private const val PLACES_IN_HALF_TILE = 5
+/** The expanded tile shows this many places at first, and this many more per "Show more". */
+internal const val PLACES_PAGE = 20
+
 @Composable
 fun PlacesHalf(places: List<DwellPlace>, modifier: Modifier = Modifier) {
     val active = places.filter { !it.isDeleted }
     HalfTile(
-        "Places", Icons.Default.Place, UniScaleTheme.colors.indigo,
-        big = if (active.isEmpty()) null else "${active.size} Places",
-        details = if (active.isEmpty()) emptyList() else active.take(2).map { p ->
+        if (active.isEmpty()) "Places" else "Places (${"%,d".format(active.size)})", Icons.Default.Place, UniScaleTheme.colors.indigo,
+        big = null,
+        details = active.sortedByDescending { it.date }.take(PLACES_IN_HALF_TILE).map { p ->
             val label = p.name ?: "${"%.2f".format(p.avgLat)}, ${"%.2f".format(p.avgLon)}"
-            "$label · ${p.dwellFormatted} · ${p.date.takeLast(5)}"
+            "${p.date.takeLast(5)} · $label · ${p.dwellFormatted}"
         },
         empty = "No places yet",
-        modifier = modifier
+        modifier = modifier,
+        listOnly = true
     )
 }
 
@@ -864,7 +895,9 @@ fun PlacesFull(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            val activePlaces = places.filter { !it.isDeleted }
+            val activePlaces = remember(places) { places.filter { !it.isDeleted }.sortedByDescending { it.date } }
+            // Composing every place at once (over a thousand) made the tile slow to open: show a page at a time.
+            var shown by remember { mutableIntStateOf(PLACES_PAGE) }
             if (activePlaces.isEmpty()) {
                 Text(
                     "No places yet. They come from OwnTracks location reports (an hour or more in one spot) or from Add Place on the web dashboard.",
@@ -877,7 +910,12 @@ fun PlacesFull(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    activePlaces.forEach { place ->
+                    Text(
+                        "Newest first · ${minOf(shown, activePlaces.size)} of ${"%,d".format(activePlaces.size)}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                    activePlaces.take(shown).forEach { place ->
                         ElevatedCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
@@ -991,6 +1029,11 @@ fun PlacesFull(
                                     }
                                 }
                             }
+                        }
+                    }
+                    if (shown < activePlaces.size) {
+                        TextButton(onClick = { shown += PLACES_PAGE }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("Show ${minOf(PLACES_PAGE, activePlaces.size - shown)} more")
                         }
                     }
                 }

@@ -261,7 +261,7 @@ fun DashboardScreen(
 
             // ECG | Protocol (the protocol opens as its own page: it can be longer than the screen)
             item {
-                if (ecgExpanded) {
+                TileSwap(open = ecgExpanded) { open -> if (open) {
                     EcgFull(ecg, tall = true, modifier = Modifier.expandableTileClickable(expanded = true) { ecgExpanded = false })
                 } else {
                     Row(
@@ -277,7 +277,7 @@ fun DashboardScreen(
                             ) { showProtocol = true }
                         )
                     }
-                }
+                } }
             }
 
             // Counter (from the hub profile) | Dwell Places (>1 hr)

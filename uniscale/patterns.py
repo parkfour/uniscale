@@ -281,7 +281,8 @@ def describe(p: Dict[str, Any]) -> str:
     when = "that day" if p["when"] == "same day" else "the next day"
     way = "higher" if p["avg_high"] > p["avg_low"] else "lower" if p["avg_high"] < p["avg_low"] else "no different"
     strength = "strong" if abs(p["r"]) >= 0.6 else "moderate" if abs(p["r"]) >= 0.4 else "weak"
-    return (f"{who}, your {metric} {when} was {way}: {_num(p['avg_high'], dec)}{unit} vs {_num(p['avg_low'], dec)}{unit} "
+    verb = "were" if metric == "steps" else "was"
+    return (f"{who}, your {metric} {when} {verb} {way}: {_num(p['avg_high'], dec)}{unit} vs {_num(p['avg_low'], dec)}{unit} "
             f"({strength} link, {p['days']} days)")
 
 

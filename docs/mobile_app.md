@@ -171,8 +171,10 @@ The mobile app includes an automated background sync engine (`HubSyncManager`):
 * **Plain wording:** BP levels read Normal / Elevated / High, stage 1 / High, stage 2 / Low; sleep shows hours and
   minutes. In expanded tiles, REM, HRV, Visceral fat, BMR and Impedance are underlined links that open a Google
   search for the term in the browser (the term only, never the reading).
-* **Dashboard layout:** half-width tiles in pairs: Activity | Sleep, Weight | Blood Pressure, ECG | Protocol. Tap a
-  tile to expand it to the full row (hiding its neighbour); tap again to shrink it. A measurement in progress
+* **Dashboard layout:** half-width tiles in pairs: Activity | Sleep, Weight | Blood Pressure, ECG | Protocol,
+  Counter | Places. Tap a tile to expand it to the full row (hiding its neighbour), with a short fade-and-grow so the
+  tap shows at once; tap again to shrink it. The Places tile shows the count in its title ("Places (1,474)") and the
+  five newest places; expanded, it lists 20 at a time, newest first, with **Show 20 more**. A measurement in progress
   (scale, cuff or ECG) expands its tile, which stays open until tapped. Weight and BP show the live reading, else the
   latest one on the phone; expanded, they also show the change since the previous reading.
   When a weigh-in, BP reading or ECG finishes, the phone plays the sound chosen in Settings → Measurement Done

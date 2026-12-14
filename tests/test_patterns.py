@@ -155,3 +155,10 @@ def test_describe_reads_as_plain_sentences():
     assert describe({"driver": "going to Gym", "metric": "resting HR", "when": "same day",
                      "avg_high": 58.2, "avg_low": 61.9, "r": -0.62, "days": 12}) == \
         "On days you went to Gym, your resting heart rate that day was lower: 58 bpm vs 62 bpm (strong link, 12 days)"
+
+
+def test_describe_plural_metric_takes_were():
+    from uniscale.patterns import describe
+    assert describe({"driver": "workout minutes", "metric": "steps", "when": "same day",
+                     "avg_high": 19368, "avg_low": 11003, "r": 0.8, "days": 90}) == \
+        "On days with more workout minutes, your steps that day were higher: 19,368 vs 11,003 (strong link, 90 days)"
