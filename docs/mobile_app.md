@@ -158,12 +158,19 @@ The mobile app includes an automated background sync engine (`HubSyncManager`):
   the app would: Gadgetbridge sleep, workouts, steps and distance, the phone's weigh-ins and BP readings, and queued
   supplement ticks. Already-sent readings are skipped.
 * **Bearer Token Authentication:** Optional API token header (`Authorization: Bearer <token>`) for protected instances.
-* **Supplement checklist:** the dashboard's *Today's Protocol* card shows the hub's checklist grouped by slot
+* **Supplement checklist:** the dashboard's *Protocol* card shows the hub's checklist grouped by slot
   (`GET /api/supplements`). Ticking a dose sends `POST /api/supplements` with the slot and the tap time; unticking
   sends `POST /api/supplements/intake/delete`. Ticks made offline are queued on the phone and replayed in order;
   the tap time makes a replay idempotent. The protocol itself is edited only on the dashboard.
 * **Supplement reminders (optional):** Settings → Supplement Reminders, with a clock time per slot. At each slot
   time a WorkManager job posts a notification if that slot still has unticked doses.
+* **This morning (04:00–10:00 local time):** a panel above the tiles with today's weight and the change since the
+  last weigh-in (or "Not weighed yet today"), this morning's blood pressure, last night's sleep and how many
+  wake/breakfast doses are ticked. Tapping a cell opens the matching tile (or the protocol page). Outside those
+  hours the panel isn't shown.
+* **Plain wording:** BP levels read Normal / Elevated / High, stage 1 / High, stage 2 / Low; sleep shows hours and
+  minutes. In expanded tiles, REM, HRV, Visceral fat, BMR and Impedance are underlined links that open a Google
+  search for the term in the browser (the term only, never the reading).
 * **Dashboard layout:** half-width tiles in pairs: Activity | Sleep, Weight | Blood Pressure, ECG | Protocol. Tap a
   tile to expand it to the full row (hiding its neighbour); tap again to shrink it. A measurement in progress
   (scale, cuff or ECG) expands its tile, which stays open until tapped. Weight and BP show the live reading, else the

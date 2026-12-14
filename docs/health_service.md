@@ -141,6 +141,14 @@ Open `http://localhost:8088` in any browser to access the dashboard:
 * **Telemetry Trends:** Interactive charts for body weight, body fat %, muscle mass, blood pressure (Systolic/Diastolic), and resting heart rate.
 * **Activity & Workouts:** Daily steps, distance, active minutes, and imported `.FIT` workout tracks.
 * **Biological Longevity & Sleep Panels:** Real-time calculation of PhenoAge biological age, ASCVD risk scores, sleep architecture, and overnight HRV.
+* **This morning (04:00–10:00 local):** a panel at the top with today's weight and its change since the last
+  weigh-in (or "Not weighed yet today"), this morning's blood pressure, last night's sleep and the wake/breakfast
+  doses taken. Each opens its detail view. The rest of the day the panel is hidden and the layout is unchanged.
+* **Plain wording:** blood pressure is shown as Normal / Elevated / High, stage 1 / High, stage 2 / Low, sleep as
+  "4 h 40 m", and the Patterns card in plain sentences. Medical terms in the detail views (sleep stages, HRV, SpO2,
+  PhenoAge, ASCVD, lab tests, genes) are dotted-underlined links to a Google search for the term; only the term is
+  sent, never your value, and no referrer reveals the dashboard. Cards themselves carry no links, since a whole
+  card is a button.
 
 ### Install as an app (PWA)
 

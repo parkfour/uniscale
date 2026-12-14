@@ -16,7 +16,9 @@ The UniScale Android client is an offline-first companion application built with
   * Reads sleep and workouts from Gadgetbridge's auto-export database (Settings → Data → **Watch**, then pick the file); steps and distance still come through Android Health Connect.
   * **Background Sync:** a WorkManager job uploads what opening the app would (Gadgetbridge sleep and workouts, Health Connect steps, weigh-ins and BP, queued supplement ticks) to the hub every 15 min, 30 min, 1 h, 2 h or 4 h (Settings slider; default 1 h, Off to disable). No persistent notification; it only runs with a network connection and when Auto Upload to Hub is on.
 * **Tile dashboard:** Activity | Sleep, Weight | Blood Pressure and ECG | Protocol as half-width pairs; tap to expand a tile to the full row and tap again to shrink it. A measurement in progress expands its tile automatically. Expanded, Weight and BP show the change since the previous reading (e.g. "−0.2 lb since Nov 9").
-* **Today's Protocol:** the hub's supplement checklist grouped by slot (wake, breakfast, lunch, dinner, bed); tick off doses, also offline. Optional reminders at slot times you set in Settings.
+* **This morning (04:00–10:00):** a panel above the tiles with today's weight and its change, this morning's BP, last night's sleep and the morning doses; tap a cell to open its tile. Hidden the rest of the day.
+* **Plain wording:** BP levels like "High, stage 2", sleep as "4 h 24 m"; medical terms in expanded tiles (REM, HRV, BMR…) link to a Google search for the term only.
+* **Protocol:** the hub's supplement checklist grouped by slot (wake, breakfast, lunch, dinner, bed); tick off doses, also offline. Optional reminders at slot times you set in Settings.
 * **Ask the assistant (e.g. Dr. Gemma):** chat icon in the top bar, shown only when the hub has one set up; the reply arrives as a notification, so you can close the app while it thinks.
 * **Screen stays on** while the app is open, because Android stops delivering BLE scan results from scales and BP cuffs once the screen is off.
 * **Self-Hosted Hub Telemetry Sync:**
