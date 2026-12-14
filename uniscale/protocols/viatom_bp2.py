@@ -73,6 +73,11 @@ def build_lepu_packet(cmd: int, payload: bytes = b"", seq: int = 1) -> bytes:
     return bytes(pkt)
 
 
+def bp2_timestamp_to_utc(ts: int) -> datetime:
+    """Decode a Viatom BP2 naive local-clock epoch to an aware UTC datetime."""
+    return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None).astimezone().astimezone(timezone.utc)
+
+
 def build_bp2_sync_time(t: Optional[time.struct_time] = None) -> bytes:
     if t is None:
         t = time.localtime()
@@ -254,7 +259,7 @@ class ViatomBP2Client:
             sys_val, dia_val, map_val, hr_val = struct.unpack_from("<HHHH", data, offset + 13)
 
             if 40 <= sys_val <= 280 and 20 <= dia_val <= 200:
-                rec_dt = datetime.fromtimestamp(ts, tz=timezone.utc) if ts > 1500000000 else datetime.now(timezone.utc)
+                rec_dt = bp2_timestamp_to_utc(ts) if ts > 1500000000 else datetime.now(timezone.utc)
                 bp = BloodPressureMeasurement(
                     systolic=sys_val,
                     diastolic=dia_val,

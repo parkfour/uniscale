@@ -57,7 +57,10 @@ class MainActivity : ComponentActivity() {
     // Reminders and Dr. Gemma's replies are notifications; nothing else needs this permission.
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private data class PendingBp(val bp: BloodPressureData, val isNewDevice: Boolean)
+
     private val pendingWeight = mutableStateOf<WeightData?>(null)
+    private val pendingBps = mutableStateOf<List<PendingBp>>(emptyList())
     private val historyWeights = mutableStateOf<List<WeightData>>(emptyList())
     private val historyBp = mutableStateOf<List<BloodPressureData>>(emptyList())
     private val historySleep = mutableStateOf<List<SleepData>>(emptyList())
@@ -125,15 +128,24 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        bleManager.onNewBp = { bp ->
-            DoneSound.play(this, configManager.config.value.doneSound, "bp")
-            lifecycleScope.launch {
-                localReadings.add(bp)
-                if (configManager.config.value.autoUploadHub) {
-                    hubSyncManager.uploadBloodPressure(bp)
-                }
-                garminSync.uploadBloodPressure(bp)
-                loadHistory()
+        // A shared BP2 cuff can hold another person's stored readings in memory, and an unknown
+        // BLE monitor might belong to someone else. BleManager still updates latestBp so the tile
+        // shows what was last detected on the cuff, while cuff-memory and unknown-device readings
+        // wait for the user before being saved to local history or uploaded to the hub.
+        bleManager.onNewBp = { bp, fromCuffMemory ->
+            val addr = bp.deviceAddress
+            val knownBps = localReadings.bloodPressures() + historyBp.value
+            val isTrustedDevice = addr.isEmpty() || knownBps.any { it.deviceAddress == addr }
+            when {
+                addr in configManager.config.value.ignoredDevices ->
+                    Log.i("MainActivity", "Ignored BP from $addr")
+                fromCuffMemory && BleManager.isDuplicateBp(bp, knownBps) ->
+                    Log.i("MainActivity", "Skipped already-saved cuff-memory BP: ${bp.systolic}/${bp.diastolic}")
+                !isTrustedDevice ->
+                    runOnUiThread { pendingBps.value = pendingBps.value + PendingBp(bp, isNewDevice = true) }
+                fromCuffMemory ->
+                    runOnUiThread { pendingBps.value = pendingBps.value + PendingBp(bp, isNewDevice = false) }
+                else -> acceptBp(bp)
             }
         }
 
@@ -216,6 +228,37 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+                if (pendingWeight.value == null) pendingBps.value.firstOrNull()?.let { pending ->
+                    val b = pending.bp
+                    val whenText = java.time.format.DateTimeFormatter.ofPattern("MMM d, HH:mm")
+                        .withZone(java.time.ZoneId.systemDefault())
+                        .format(b.timestamp)
+                    val pulseText = if (b.pulse > 0) " (pulse ${b.pulse})" else ""
+                    AlertDialog(
+                        onDismissRequest = { pendingBps.value = pendingBps.value.drop(1) },
+                        title = { Text(if (pending.isNewDevice) "New device" else "Saved reading on cuff") },
+                        text = {
+                            Text(
+                                if (pending.isNewDevice)
+                                    "\"${b.deviceName}\" (${b.deviceAddress}) reported ${b.systolic}/${b.diastolic} mmHg$pulseText. Is this your blood pressure monitor?"
+                                else
+                                    "\"${b.deviceName}\" has a stored reading of ${b.systolic}/${b.diastolic} mmHg$pulseText from $whenText. Save it to your history?"
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pendingBps.value = pendingBps.value.drop(1)
+                                acceptBp(b)
+                            }) { Text(if (pending.isNewDevice) "Accept" else "Save") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                pendingBps.value = pendingBps.value.drop(1)
+                                if (pending.isNewDevice) ignoreDevice(b.deviceAddress)
+                            }) { Text(if (pending.isNewDevice) "Ignore device" else "Not mine") }
+                        }
+                    )
+                }
             }
         }
     }
@@ -229,6 +272,18 @@ class MainActivity : ComponentActivity() {
             }
             garminSync.uploadWeight(weight)
             gbIntents.setProfile(weight.weightKg, configManager.config.value.userHeightCm)
+            loadHistory()
+        }
+    }
+
+    private fun acceptBp(bp: BloodPressureData) {
+        DoneSound.play(this, configManager.config.value.doneSound, "bp")
+        lifecycleScope.launch {
+            localReadings.add(bp)
+            if (configManager.config.value.autoUploadHub) {
+                hubSyncManager.uploadBloodPressure(bp)
+            }
+            garminSync.uploadBloodPressure(bp)
             loadHistory()
         }
     }
@@ -284,7 +339,16 @@ class MainActivity : ComponentActivity() {
                     watch?.workouts?.forEach { w -> hubSyncManager.uploadWorkout(w) }
                 }
                 historyWeights.value = mergeByTime(localWeights, hubSyncManager.fetchWeights()) { it.timestamp }
-                historyBp.value = mergeByTime(localBps, hubSyncManager.fetchBloodPressures()) { it.timestamp }
+                val hubBps = hubSyncManager.fetchBloodPressuresOrNull(limit = 60)
+                if (hubBps != null) {
+                    val reconciled = LocalReadings.reconcileDeletedBps(localBps, hubBps, limit = 60) {
+                        hubSyncManager.isBpSynced(it)
+                    }
+                    if (reconciled.size != localBps.size) {
+                        localReadings.replaceBloodPressures(reconciled)
+                    }
+                    historyBp.value = mergeByTime(reconciled, hubBps) { it.timestamp }
+                }
             } catch (e: Exception) {
                 android.util.Log.e("MainActivity", "Error loading history: ${e.message}")
             }

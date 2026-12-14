@@ -32,6 +32,9 @@ class LocalReadings(context: Context) {
     @Synchronized
     fun add(b: BloodPressureData) = save(weights(), bloodPressures().plus(b).newest { it.timestamp })
 
+    @Synchronized
+    fun replaceBloodPressures(bps: List<BloodPressureData>) = save(weights(), bps.newest { it.timestamp })
+
     private fun <T> List<T>.newest(time: (T) -> Instant): List<T> {
         val cutoff = Instant.now().minus(java.time.Duration.ofDays(MAX_AGE_DAYS))
         return filter { time(it) >= cutoff }.distinctBy(time).sortedByDescending(time).take(KEEP)
@@ -101,6 +104,29 @@ class LocalReadings(context: Context) {
             deviceName = o.optString("device_name", "BP monitor"),
             deviceAddress = o.optString("device_address", "")
         )
+
+        /**
+         * Drops local BP readings that were already uploaded to this hub and are no longer in [hub]
+         * within the hub's returned [limit] window (meaning they were deleted on the hub). Unsynced
+         * local readings and readings older than the returned page are preserved.
+         */
+        fun reconcileDeletedBps(
+            local: List<BloodPressureData>,
+            hub: List<BloodPressureData>,
+            limit: Int,
+            isSynced: (BloodPressureData) -> Boolean
+        ): List<BloodPressureData> {
+            val oldestHub = if (hub.size >= limit) hub.minOfOrNull { it.timestamp } else null
+            return local.filter { l ->
+                if (!isSynced(l)) return@filter true
+                if (oldestHub != null && l.timestamp < oldestHub) return@filter true
+                hub.any { h ->
+                    Math.abs(h.timestamp.epochSecond - l.timestamp.epochSecond) <= 600L &&
+                        Math.abs(h.systolic - l.systolic) <= 3 &&
+                        Math.abs(h.diastolic - l.diastolic) <= 3
+                }
+            }
+        }
 
         /** ISO instants, with or without an offset (the hub may store either). */
         fun parseInstant(s: String): Instant = try {

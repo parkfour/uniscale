@@ -6,6 +6,9 @@ import com.uniscale.app.model.BloodPressureData
 import com.uniscale.app.model.EcgData
 import com.uniscale.app.model.WeightData
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Calendar
 import java.util.UUID
 
@@ -415,7 +418,20 @@ object DeviceDecoders {
         }
     }
 
-    fun parseBp2SingleBpFile(payload: ByteArray, name: String, address: String): BloodPressureData? {
+    /**
+     * Viatom BP2 is synced with local wall-clock time ([buildBp2SyncTime]) and stores that
+     * wall-clock time as a naive Unix epoch. Reinterpret it in [zone] so file timestamps match
+     * live UTC [Instant.now] readings.
+     */
+    fun bp2EpochToInstant(tsSec: Long, zone: ZoneId = ZoneId.systemDefault()): Instant =
+        LocalDateTime.ofEpochSecond(tsSec, 0, ZoneOffset.UTC).atZone(zone).toInstant()
+
+    fun parseBp2SingleBpFile(
+        payload: ByteArray,
+        name: String,
+        address: String,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): BloodPressureData? {
         if (payload.size < 18) return null
         val sys = (payload[11].toInt() and 0xFF) or ((payload[12].toInt() and 0xFF) shl 8)
         val dia = (payload[13].toInt() and 0xFF) or ((payload[14].toInt() and 0xFF) shl 8)
@@ -425,7 +441,7 @@ object DeviceDecoders {
                 ((payload[3].toLong() and 0xFF) shl 8) or
                 ((payload[4].toLong() and 0xFF) shl 16) or
                 ((payload[5].toLong() and 0xFF) shl 24)
-        val timestamp = if (tsSec > 1500000000L) Instant.ofEpochSecond(tsSec) else Instant.now()
+        val timestamp = if (tsSec > 1500000000L) bp2EpochToInstant(tsSec, zone) else Instant.now()
 
         if (sys in 40..280 && dia in 20..200) {
             return BloodPressureData(
@@ -440,7 +456,12 @@ object DeviceDecoders {
         return null
     }
 
-    fun parseBp2EcgFile(payload: ByteArray, name: String, address: String): EcgData? {
+    fun parseBp2EcgFile(
+        payload: ByteArray,
+        name: String,
+        address: String,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): EcgData? {
         if (payload.size < 48) return null
         val headerSize = 48
 
@@ -449,7 +470,7 @@ object DeviceDecoders {
                 ((payload[3].toLong() and 0xFF) shl 8) or
                 ((payload[4].toLong() and 0xFF) shl 16) or
                 ((payload[5].toLong() and 0xFF) shl 24)
-        val timestamp = if (tsSec in 1500000000L..2000000000L) Instant.ofEpochSecond(tsSec) else Instant.now()
+        val timestamp = if (tsSec in 1500000000L..2000000000L) bp2EpochToInstant(tsSec, zone) else Instant.now()
 
         // Recording duration at offset 10..13 (uint32 LE)
         val recTime = (payload[10].toInt() and 0xFF) or
@@ -535,7 +556,12 @@ object DeviceDecoders {
         return files
     }
 
-    fun parseBp2NibpFile(payload: ByteArray, name: String, address: String): List<BloodPressureData> {
+    fun parseBp2NibpFile(
+        payload: ByteArray,
+        name: String,
+        address: String,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<BloodPressureData> {
         val results = mutableListOf<BloodPressureData>()
         val headerSize = 10
         val recordSize = 37
@@ -562,7 +588,7 @@ object DeviceDecoders {
                         pulse = if (hr in 25..250) hr else 70,
                         deviceName = name,
                         deviceAddress = address,
-                        timestamp = if (ts > 1500000000L) Instant.ofEpochSecond(ts) else Instant.now()
+                        timestamp = if (ts > 1500000000L) bp2EpochToInstant(ts, zone) else Instant.now()
                     )
                 )
             }

@@ -159,6 +159,13 @@ class DeleteIntakeRequest(BaseModel):
     name: Optional[str] = None
 
 
+class DeleteReadingRequest(BaseModel):
+    type: str = "blood_pressure"
+    timestamp: str
+    systolic: Optional[int] = None
+    diastolic: Optional[int] = None
+
+
 class RawDnaUploadRequest(BaseModel):
     content: str
 
@@ -444,6 +451,22 @@ def sync_bp(data: BloodPressureMeasurement):
     d["type"] = "blood_pressure"
     append_record(d)
     return {"status": "saved", "id": d.get("timestamp")}
+
+
+@app.post("/api/history/delete")
+def delete_history_reading(req: DeleteReadingRequest):
+    record_type = "blood_pressure" if req.type in ("bp", "blood_pressure") else req.type
+    if record_type not in ("blood_pressure", "weight"):
+        raise HTTPException(status_code=400, detail="Only blood_pressure and weight readings can be deleted")
+    from uniscale.readings import delete_reading
+    removed = delete_reading(
+        record_type=record_type,
+        timestamp_str=req.timestamp,
+        db_path=get_db_path(),
+        systolic=req.systolic,
+        diastolic=req.diastolic,
+    )
+    return {"status": "deleted" if removed else "not_found", "success": removed > 0, "removed": removed}
 
 
 @app.post("/api/sync/ecg", status_code=status.HTTP_201_CREATED)
@@ -2744,18 +2767,50 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             );
 
             // Table
-            thead.innerHTML = `<tr><th>Date & Time</th><th>Blood Pressure</th><th>Pulse</th><th>Device</th></tr>`;
+            thead.innerHTML = `<tr><th>Date & Time</th><th>Blood Pressure</th><th>Pulse</th><th>Device</th><th></th></tr>`;
             tbody.innerHTML = '';
             [...filtered].reverse().forEach(r => {
                 const tr = document.createElement('tr');
+                const catRow = classifyBp(r.systolic, r.diastolic);
+                const rowColor = { normal: 'var(--accent-green)', warn: 'var(--accent-orange)', alert: 'var(--accent-red)' }[catRow.cls];
                 tr.innerHTML = `
                     <td style="color: var(--text-muted);">${fmtTs(r.timestamp || '')}</td>
-                    <td style="font-weight: 700; color: var(--accent-red);">${r.systolic}/${r.diastolic} mmHg</td>
+                    <td style="font-weight: 700; color: ${rowColor};">${r.systolic}/${r.diastolic} mmHg</td>
                     <td style="color: var(--accent-blue);">${r.pulse ?? "--"} bpm</td>
                     <td style="color: var(--text-muted);">${r.device_name || 'Cuff'}</td>
+                    <td style="text-align: right;">
+                        <button type="button" data-ts="${r.timestamp || ''}" data-sys="${r.systolic}" data-dia="${r.diastolic}"
+                                onclick="deleteBpReading(this.dataset.ts, Number(this.dataset.sys), Number(this.dataset.dia))"
+                                title="Delete reading" aria-label="Delete ${r.systolic}/${r.diastolic} reading"
+                                style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; padding: 2px 6px;">
+                            🗑️
+                        </button>
+                    </td>
                 `;
                 tbody.appendChild(tr);
             });
+        }
+
+        async function deleteBpReading(timestampStr, systolic, diastolic) {
+            if (!confirm(`Delete blood pressure reading ${systolic}/${diastolic} mmHg?`)) return;
+            try {
+                const res = await fetch('/api/history/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: 'blood_pressure', timestamp: timestampStr, systolic, diastolic })
+                });
+                if (!res.ok) throw new Error(`Delete failed (${res.status})`);
+                const bpRes = await fetch('/api/history?record_type=bp&limit=2000');
+                if (bpRes.ok) {
+                    const data = esc(await bpRes.json());
+                    cachedRecords.bp = data.records || [];
+                    renderBpModal();
+                }
+                await Promise.all([loadSummary(), loadHistory()]);
+            } catch (e) {
+                console.error("deleteBpReading error:", e);
+                alert(`Could not delete reading: ${e.message || 'network error'}`);
+            }
         }
 
         /* 3. Garmin / Device Telemetry Modal */

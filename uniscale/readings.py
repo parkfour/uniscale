@@ -11,6 +11,7 @@ import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from uniscale.config import vault_locked, write_atomic
 from uniscale.sleep import dedupe_sleep
 
 SAME_READING_WINDOW_S = 600  # copies of one reading land within minutes of each other
@@ -72,6 +73,106 @@ def merge_duplicate_readings(records: List[Dict[str, Any]]) -> List[Dict[str, An
             r["pulse"] = None
     return result
 
+
+
+def _infer_type(r: Dict[str, Any]) -> str:
+    t = r.get("type")
+    if t:
+        return t
+    if "weight_kg" in r:
+        return "weight"
+    if "systolic" in r:
+        return "blood_pressure"
+    if "samples_mv" in r:
+        return "ecg"
+    if "sport" in r:  # before "steps": workouts carry steps too
+        return "workout"
+    if "steps" in r:
+        return "activity"
+    if "markers" in r:
+        return "blood_test"
+    return "other"
+
+
+@vault_locked
+def delete_reading(
+    record_type: str,
+    timestamp_str: str,
+    db_path: str,
+    systolic: Optional[int] = None,
+    diastolic: Optional[int] = None,
+) -> int:
+    """
+    Deletes a weight or blood_pressure reading (and any near-duplicate raw lines that merge into it
+    under load_vault) from measurements.jsonl atomically. Returns the number of raw lines removed.
+    """
+    if record_type not in ("blood_pressure", "weight") or not os.path.exists(db_path):
+        return 0
+
+    raw_lines: List[tuple[str, Optional[Dict[str, Any]]]] = []
+    with open(db_path, "r", encoding="utf-8") as f:
+        for line in f:
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                parsed = json.loads(s)
+            except Exception:
+                parsed = None
+            raw_lines.append((s, parsed if isinstance(parsed, dict) else None))
+
+    def _matches_bp(d: Dict[str, Any]) -> bool:
+        if record_type != "blood_pressure":
+            return True
+        if systolic is not None and int(d.get("systolic") or 0) != systolic:
+            return False
+        if diastolic is not None and int(d.get("diastolic") or 0) != diastolic:
+            return False
+        return True
+
+    target_ep = _epoch({"timestamp": timestamp_str})
+    anchor: Optional[Dict[str, Any]] = None
+    for _, d in raw_lines:
+        if d is None or _infer_type(d) != record_type:
+            continue
+        if str(d.get("timestamp", "")) == timestamp_str and _matches_bp(d):
+            anchor = {**d, "type": record_type}
+            break
+
+    if anchor is None and target_ep is not None:
+        for _, d in raw_lines:
+            if d is None or _infer_type(d) != record_type:
+                continue
+            ep = _epoch(d)
+            if ep is not None and abs(ep - target_ep) < 1.0 and _matches_bp(d):
+                anchor = {**d, "type": record_type}
+                break
+
+    if anchor is None:
+        return 0
+
+    anchor_ep = _epoch(anchor)
+    kept: List[str] = []
+    removed = 0
+    for s, d in raw_lines:
+        if d is not None and _infer_type(d) == record_type:
+            cand = {**d, "type": record_type}
+            cand_ep = _epoch(cand)
+            exact = str(d.get("timestamp", "")) == str(anchor.get("timestamp", ""))
+            near_dup = (
+                anchor_ep is not None
+                and cand_ep is not None
+                and abs(cand_ep - anchor_ep) <= SAME_READING_WINDOW_S
+                and _same_reading(anchor, cand)
+            )
+            if (exact and _same_reading(anchor, cand)) or near_dup:
+                removed += 1
+                continue
+        kept.append(s)
+
+    if removed:
+        write_atomic(db_path, "".join(line + "\n" for line in kept))
+    return removed
 
 
 def load_vault(db_path: str) -> List[Dict[str, Any]]:

@@ -180,6 +180,8 @@ class HubSyncManager(
         }
     }
 
+    fun isBpSynced(bp: BloodPressureData): Boolean = isSynced(syncKey("bp_${bp.timestamp}"))
+
     suspend fun uploadBloodPressure(bp: BloodPressureData): Boolean = withContext(Dispatchers.IO) {
         val config = configManager.config.value
         if (!config.autoUploadHub || config.hubUrl.isBlank()) return@withContext false
@@ -412,13 +414,20 @@ class HubSyncManager(
     suspend fun fetchWeights(limit: Int = 60): List<WeightData> =
         historyRecords("weight", limit).mapNotNull { runCatching { LocalReadings.weightFrom(it) }.getOrNull() }
 
+    /** The hub's newest blood-pressure readings, newest first; null when the hub can't be reached. */
+    suspend fun fetchBloodPressuresOrNull(limit: Int = 60): List<BloodPressureData>? =
+        historyRecordsOrNull("blood_pressure", limit)?.mapNotNull { runCatching { LocalReadings.bpFrom(it) }.getOrNull() }
+
     /** The hub's newest blood-pressure readings, newest first; empty when the hub can't be reached. */
     suspend fun fetchBloodPressures(limit: Int = 60): List<BloodPressureData> =
-        historyRecords("blood_pressure", limit).mapNotNull { runCatching { LocalReadings.bpFrom(it) }.getOrNull() }
+        fetchBloodPressuresOrNull(limit).orEmpty()
 
-    private suspend fun historyRecords(type: String, limit: Int): List<JSONObject> {
-        val records = request("/api/history?record_type=$type&limit=$limit", reportsSyncStatus = true)
-            ?.optJSONArray("records") ?: return emptyList()
+    private suspend fun historyRecords(type: String, limit: Int): List<JSONObject> =
+        historyRecordsOrNull(type, limit).orEmpty()
+
+    private suspend fun historyRecordsOrNull(type: String, limit: Int): List<JSONObject>? {
+        val resp = request("/api/history?record_type=$type&limit=$limit", reportsSyncStatus = true) ?: return null
+        val records = resp.optJSONArray("records") ?: return emptyList()
         return (0 until records.length()).mapNotNull { records.optJSONObject(it) }
     }
 

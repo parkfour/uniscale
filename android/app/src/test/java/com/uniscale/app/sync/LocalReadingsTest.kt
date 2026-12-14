@@ -34,4 +34,31 @@ class LocalReadingsTest {
         val b = LocalReadings.bpFrom(hubBp)
         assertEquals(BloodPressureData(121, 79, 64, Instant.parse("2026-11-06T12:59:52Z"), "BP monitor", ""), b)
     }
+
+    @Test
+    fun `hub deletions prune already-synced local BP readings but keep unsynced and older ones`() {
+        val keptSynced = BloodPressureData(120, 80, 64, Instant.parse("2026-11-08T12:00:00Z"), "BP2", "AA:BB:CC:DD:EE:01")
+        val deletedOnHub = BloodPressureData(145, 95, 88, Instant.parse("2026-11-08T13:00:00Z"), "BP2", "AA:BB:CC:DD:EE:01")
+        val unsyncedLocal = BloodPressureData(118, 78, 62, Instant.parse("2026-11-08T14:00:00Z"), "BP2", "AA:BB:CC:DD:EE:01")
+        val olderBeyondPage = BloodPressureData(122, 81, 66, Instant.parse("2026-10-01T12:00:00Z"), "BP2", "AA:BB:CC:DD:EE:01")
+
+        val syncedSet = setOf(keptSynced.timestamp, deletedOnHub.timestamp, olderBeyondPage.timestamp)
+        val hubPage = listOf(keptSynced.copy(timestamp = Instant.parse("2026-11-08T12:00:05Z")))
+
+        // Hub returned fewer than limit (not full page): olderBeyondPage was also deleted on hub
+        val prunedShort = LocalReadings.reconcileDeletedBps(
+            local = listOf(unsyncedLocal, deletedOnHub, keptSynced, olderBeyondPage),
+            hub = hubPage,
+            limit = 60
+        ) { it.timestamp in syncedSet }
+        assertEquals(listOf(unsyncedLocal, keptSynced), prunedShort)
+
+        // Hub returned a full page (limit = 1): olderBeyondPage falls before oldestHub, so keep it
+        val prunedFull = LocalReadings.reconcileDeletedBps(
+            local = listOf(unsyncedLocal, deletedOnHub, keptSynced, olderBeyondPage),
+            hub = hubPage,
+            limit = 1
+        ) { it.timestamp in syncedSet }
+        assertEquals(listOf(unsyncedLocal, keptSynced, olderBeyondPage), prunedFull)
+    }
 }

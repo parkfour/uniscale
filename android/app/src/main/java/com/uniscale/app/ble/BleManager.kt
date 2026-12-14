@@ -57,7 +57,7 @@ class BleManager(
     val statusText = _statusText.asStateFlow()
 
     var onNewWeight: ((WeightData) -> Unit)? = null
-    var onNewBp: ((BloodPressureData) -> Unit)? = null
+    var onNewBp: ((bp: BloodPressureData, fromCuffMemory: Boolean) -> Unit)? = null
     var onNewEcg: ((EcgData) -> Unit)? = null
 
     private var activeGatt: BluetoothGatt? = null
@@ -72,26 +72,78 @@ class BleManager(
     private var syncTimeoutJob: Job? = null
     private var bp2RtJob: Job? = null
     private var lastBp2State: Int = -1
-    private val ingestedBpFiles = mutableSetOf<String>()
-    private var lastIngestedBp: BloodPressureData? = null
+    private val bp2Prefs = context.getSharedPreferences("bp2_seen_files", Context.MODE_PRIVATE)
+    private val ingestedBpFiles: MutableSet<String> = loadSeenBp2Files()
+    private val recentDispatchedBps = ArrayDeque<BloodPressureData>()
 
-    private fun dispatchBp(bp: BloodPressureData) {
-        val prev = lastIngestedBp
-        if (prev != null &&
-            prev.systolic == bp.systolic &&
-            prev.diastolic == bp.diastolic &&
-            prev.pulse == bp.pulse &&
-            Math.abs(prev.timestamp.toEpochMilli() - bp.timestamp.toEpochMilli()) < 120_000L
-        ) {
-            Log.i("BleManager", "Deduplicated identical BP: ${bp.systolic}/${bp.diastolic} pulse ${bp.pulse}")
-            _latestBp.value = bp
+    private fun loadSeenBp2Files(): MutableSet<String> =
+        bp2Prefs.getStringSet(KEY_SEEN_BP2_FILES, emptySet())?.toMutableSet() ?: mutableSetOf()
+
+    private fun markBp2FilesSeen(files: Collection<String>) {
+        if (files.isEmpty()) return
+        ingestedBpFiles.addAll(files)
+        val trimmed = if (ingestedBpFiles.size > MAX_SEEN_BP2_FILES) {
+            ingestedBpFiles.sorted().takeLast(MAX_SEEN_BP2_FILES).toMutableSet().also {
+                ingestedBpFiles.clear()
+                ingestedBpFiles.addAll(it)
+            }
+        } else {
+            ingestedBpFiles.toSet()
+        }
+        bp2Prefs.edit().putStringSet(KEY_SEEN_BP2_FILES, trimmed).apply()
+    }
+
+    private fun dispatchBp(bp: BloodPressureData, fromCuffMemory: Boolean = false) {
+        if (isDuplicateBp(bp, recentDispatchedBps)) {
+            Log.i("BleManager", "Deduplicated identical BP: ${bp.systolic}/${bp.diastolic} pulse ${bp.pulse} (cuffMem=$fromCuffMemory)")
             return
         }
-        lastIngestedBp = bp
+        recentDispatchedBps.addLast(bp)
+        while (recentDispatchedBps.size > 10) recentDispatchedBps.removeFirst()
         _latestBp.value = bp
         _statusText.value = "BP: ${bp.systolic}/${bp.diastolic} mmHg (HR: ${bp.pulse})"
-        Log.i("BleManager", ">>> INGESTED BP: ${bp.systolic}/${bp.diastolic} pulse ${bp.pulse}")
-        onNewBp?.invoke(bp)
+        Log.i("BleManager", ">>> INGESTED BP: ${bp.systolic}/${bp.diastolic} pulse ${bp.pulse} (cuffMem=$fromCuffMemory)")
+        onNewBp?.invoke(bp, fromCuffMemory)
+    }
+
+    companion object {
+        private const val KEY_SEEN_BP2_FILES = "seen_files"
+        private const val MAX_SEEN_BP2_FILES = 200
+        // Matches server-side SAME_READING_WINDOW_S (10 min); covers single and 3x-average BP2 sessions.
+        const val BP_DEDUPE_WINDOW_MS = 600_000L
+
+        fun isDuplicateBp(
+            candidate: BloodPressureData,
+            recent: Iterable<BloodPressureData>,
+            windowMs: Long = BP_DEDUPE_WINDOW_MS
+        ): Boolean = recent.any { prev ->
+            prev.systolic == candidate.systolic &&
+                prev.diastolic == candidate.diastolic &&
+                prev.pulse == candidate.pulse &&
+                Math.abs(prev.timestamp.toEpochMilli() - candidate.timestamp.toEpochMilli()) < windowMs
+        }
+
+        /**
+         * Selects unseen BP2 files to download and older ones to mark seen without downloading.
+         * On first connect (empty [seenFiles]), at most [maxInitial] newest files are inspected;
+         * on later connects, up to [maxCatchUp] new files are queued.
+         */
+        fun selectBp2FilesToDownload(
+            timestampedFiles: List<String>,
+            seenFiles: Set<String>,
+            maxInitial: Int = 2,
+            maxCatchUp: Int = 5
+        ): Pair<List<String>, Set<String>> {
+            val sorted = timestampedFiles.sorted()
+            val unseen = sorted.filter { it !in seenFiles }
+            if (unseen.isEmpty()) return emptyList<String>() to emptySet()
+            val cap = if (seenFiles.isEmpty()) maxInitial else maxCatchUp
+            return if (unseen.size > cap) {
+                unseen.takeLast(cap) to unseen.dropLast(cap).toSet()
+            } else {
+                unseen to emptySet()
+            }
+        }
     }
 
     private fun nextLepuSeq(): Int {
@@ -332,9 +384,10 @@ class BleManager(
                     }
                 }
 
-                // Auto-connect if not currently connected (NEVER connect to broadcast-only scales)
+                // Auto-connect if not currently connected (NEVER connect to broadcast-only scales or ignored devices)
                 val isBroadcastOnly = isBroadcastOnlyDevice(name, address, aaaxFrame != null)
-                if (!isBroadcastOnly && activeGatt == null && !isConnecting) {
+                val isIgnored = address in (configManager?.config?.value?.ignoredDevices ?: emptySet())
+                if (!isBroadcastOnly && !isIgnored && activeGatt == null && !isConnecting) {
                     connectDevice(device, category)
                 }
             }
@@ -635,9 +688,7 @@ class BleManager(
             }
             DeviceCategory.OMRON_BP -> {
                 DeviceDecoders.parseOmron(data, devName, devAddress)?.let { bp ->
-                    _latestBp.value = bp
-                    _statusText.value = "BP: ${bp.systolic}/${bp.diastolic} mmHg (P: ${bp.pulse})"
-                    onNewBp?.invoke(bp)
+                    dispatchBp(bp, fromCuffMemory = false)
                 }
             }
             else -> Unit
@@ -681,7 +732,7 @@ class BleManager(
                     }
                     5, 17 -> { // BP Complete
                         rt.bp?.let { bp ->
-                            dispatchBp(bp)
+                            dispatchBp(bp, fromCuffMemory = false)
                         }
                         if (lastBp2State != 5 && lastBp2State != 17) {
                             Log.i("BleManager", "BP2 completed BP measurement (status=${rt.status}). Requesting file list...")
@@ -784,18 +835,14 @@ class BleManager(
                 val timestampedFiles = files.filter { it.length == 14 && it.all { c -> c.isDigit() } }.sorted()
                 Log.i("BleManager", "BP2 Timestamped files (${timestampedFiles.size}): ${timestampedFiles.takeLast(3).reversed()}")
 
-                val uningested = timestampedFiles.filter { !ingestedBpFiles.contains(it) }
-                if (uningested.isEmpty()) {
+                val (toDownload, skippedOlder) = selectBp2FilesToDownload(timestampedFiles, ingestedBpFiles)
+                if (skippedOlder.isNotEmpty()) {
+                    markBp2FilesSeen(skippedOlder)
+                }
+                if (toDownload.isEmpty()) {
                     Log.i("BleManager", "No new BP2 files to download.")
                     onBpFileDownloadFinished()
                 } else {
-                    val toDownload = if (ingestedBpFiles.isEmpty() && uningested.size > 2) {
-                        uningested.dropLast(2).forEach { ingestedBpFiles.add(it) }
-                        uningested.takeLast(2)
-                    } else {
-                        uningested
-                    }
-
                     for (f in toDownload) {
                         if (!fileQueue.contains(f) && currentDownloadFile != f) {
                             fileQueue.add(f)
@@ -825,7 +872,7 @@ class BleManager(
                         }
                     } else {
                         Log.i("BleManager", "BP2 File [$currentDownloadFile] is empty.")
-                        currentDownloadFile?.let { ingestedBpFiles.add(it) }
+                        currentDownloadFile?.let { markBp2FilesSeen(listOf(it)) }
                         if (writeChar != null) {
                             safeWriteCharacteristic(gatt, writeChar, DeviceDecoders.buildBp2ReadFileEnd(nextLepuSeq()))
                         }
@@ -837,7 +884,7 @@ class BleManager(
                     }
                 } else {
                     Log.w("BleManager", "BP2 Read File Start rejected for $currentDownloadFile: status=0x%02X len=${packet.payload.size}".format(packet.status))
-                    currentDownloadFile?.let { ingestedBpFiles.add(it) }
+                    currentDownloadFile?.let { markBp2FilesSeen(listOf(it)) }
                     if (writeChar != null) {
                         safeWriteCharacteristic(gatt, writeChar, DeviceDecoders.buildBp2ReadFileEnd(nextLepuSeq()))
                     }
@@ -851,7 +898,7 @@ class BleManager(
             0xF3 -> { // CMD_READ_FILE_DATA
                 if (packet.status != 0x01 || packet.payload.isEmpty()) {
                     Log.w("BleManager", "BP2 File Chunk rejected or empty (status=0x%02X, len=${packet.payload.size}) at offset ${bpFileBuffer.size}/$bpFileSize. Aborting download.".format(packet.status))
-                    currentDownloadFile?.let { ingestedBpFiles.add(it) }
+                    currentDownloadFile?.let { markBp2FilesSeen(listOf(it)) }
                     if (writeChar != null) {
                         safeWriteCharacteristic(gatt, writeChar, DeviceDecoders.buildBp2ReadFileEnd(nextLepuSeq()))
                     }
@@ -874,7 +921,7 @@ class BleManager(
                 } else if (bpFileBuffer.size >= bpFileSize) {
                     val finishedFile = currentDownloadFile ?: "unknown"
                     Log.i("BleManager", "BP2 File Download Complete: $finishedFile (${bpFileBuffer.size} bytes)!")
-                    ingestedBpFiles.add(finishedFile)
+                    markBp2FilesSeen(listOf(finishedFile))
                     if (writeChar != null) {
                         safeWriteCharacteristic(gatt, writeChar, DeviceDecoders.buildBp2ReadFileEnd(nextLepuSeq()))
                     }
@@ -884,7 +931,7 @@ class BleManager(
                         Log.i("BleManager", "Parsed ${records.size} BP records from $finishedFile")
                         if (records.isNotEmpty()) {
                             val latest = records.maxByOrNull { it.timestamp.toEpochMilli() } ?: records.last()
-                            dispatchBp(latest)
+                            dispatchBp(latest, fromCuffMemory = true)
                         }
                     } else {
                         val fileType = if (data.size >= 2) data[1].toInt() and 0xFF else 0
@@ -892,7 +939,7 @@ class BleManager(
                         if (fileType == 1) {
                             // Single BP Record File
                             DeviceDecoders.parseBp2SingleBpFile(data, devName, devAddress)?.let { bp ->
-                                dispatchBp(bp)
+                                dispatchBp(bp, fromCuffMemory = true)
                             }
                         } else if (fileType == 2) {
                             // Lead-I ECG File!

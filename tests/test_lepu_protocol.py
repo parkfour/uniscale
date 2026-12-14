@@ -78,3 +78,13 @@ def test_parse_ecg_record():
     assert hr == 75
     s0 = struct.unpack_from("<h", file_bytes, 48)[0]
     assert round(s0 * 0.003098, 4) == 0.3098
+
+
+def test_bp2_timestamp_to_utc():
+    from datetime import datetime, timezone
+    from uniscale.protocols.viatom_bp2 import bp2_timestamp_to_utc
+
+    local_wall = datetime(2026, 11, 8, 6, 24, 29)
+    naive_epoch = int(local_wall.replace(tzinfo=timezone.utc).timestamp())
+    expected = local_wall.astimezone().astimezone(timezone.utc)
+    assert bp2_timestamp_to_utc(naive_epoch) == expected

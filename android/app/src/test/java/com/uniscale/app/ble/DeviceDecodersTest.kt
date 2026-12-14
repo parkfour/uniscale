@@ -1,10 +1,15 @@
 package com.uniscale.app.ble
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class DeviceDecodersTest {
 
@@ -187,5 +192,77 @@ class DeviceDecodersTest {
         assertEquals("Normal Sinus Rhythm", ecg.rhythmStatus)
         assertEquals(3, ecg.samplesMv.size)
         assertEquals(50 * 0.003098f, ecg.samplesMv[0], 0.001f)
+    }
+
+    @Test
+    fun testBp2FileTimestampsDecodeAsLocalWallClock() {
+        val chicago = ZoneId.of("America/Chicago")
+        // Local 2026-11-08 06:24:29 CST (-06:00) stored by BP2 as naive epoch -> 2026-11-08T12:24:29Z
+        val naiveEpoch = LocalDateTime.of(2026, 11, 8, 6, 24, 29).toEpochSecond(ZoneOffset.UTC)
+        val expectedUtc = Instant.parse("2026-11-08T12:24:29Z")
+
+        val singleBp = ByteArray(20)
+        singleBp[0] = 1
+        singleBp[1] = 1
+        singleBp[2] = (naiveEpoch and 0xFF).toByte()
+        singleBp[3] = ((naiveEpoch shr 8) and 0xFF).toByte()
+        singleBp[4] = ((naiveEpoch shr 16) and 0xFF).toByte()
+        singleBp[5] = ((naiveEpoch shr 24) and 0xFF).toByte()
+        singleBp[11] = 132.toByte()
+        singleBp[13] = 84.toByte()
+        singleBp[17] = 68.toByte()
+
+        val bp = DeviceDecoders.parseBp2SingleBpFile(singleBp, "BP2 Test", "AA:BB:CC:DD:EE:05", chicago)
+        assertNotNull(bp)
+        assertEquals(132, bp!!.systolic)
+        assertEquals(84, bp.diastolic)
+        assertEquals(68, bp.pulse)
+        assertEquals(expectedUtc, bp.timestamp)
+
+        // Same check for NIBP list records (10-byte header + 37-byte record)
+        val nibp = ByteArray(47)
+        nibp[10] = (naiveEpoch and 0xFF).toByte()
+        nibp[11] = ((naiveEpoch shr 8) and 0xFF).toByte()
+        nibp[12] = ((naiveEpoch shr 16) and 0xFF).toByte()
+        nibp[13] = ((naiveEpoch shr 24) and 0xFF).toByte()
+        nibp[23] = 132.toByte()
+        nibp[25] = 84.toByte()
+        nibp[29] = 68.toByte()
+
+        val nibpRecords = DeviceDecoders.parseBp2NibpFile(nibp, "BP2 Test", "AA:BB:CC:DD:EE:05", chicago)
+        assertEquals(1, nibpRecords.size)
+        assertEquals(expectedUtc, nibpRecords[0].timestamp)
+    }
+
+    @Test
+    fun testBpDeduplicationAndFileSelection() {
+        val live = com.uniscale.app.model.BloodPressureData(
+            systolic = 132, diastolic = 84, pulse = 68,
+            timestamp = Instant.parse("2026-11-08T12:25:28Z"),
+            deviceName = "BP2 Test", deviceAddress = "AA:BB:CC:DD:EE:05"
+        )
+        val fileCopy = live.copy(timestamp = Instant.parse("2026-11-08T12:24:29Z"))
+        val avgModeCopy = live.copy(timestamp = Instant.parse("2026-11-08T12:21:00Z"))
+        val differentValues = live.copy(systolic = 118, diastolic = 76)
+        val laterReading = live.copy(timestamp = Instant.parse("2026-11-08T12:40:00Z"))
+
+        assertTrue(BleManager.isDuplicateBp(fileCopy, listOf(live)))
+        assertTrue(BleManager.isDuplicateBp(avgModeCopy, listOf(live)))
+        assertFalse(BleManager.isDuplicateBp(differentValues, listOf(live)))
+        assertFalse(BleManager.isDuplicateBp(laterReading, listOf(live)))
+
+        val allFiles = listOf("20261106080000", "20261107080000", "20261108080000", "20261109080000")
+        val (initialDl, initialSkip) = BleManager.selectBp2FilesToDownload(allFiles, emptySet())
+        assertEquals(listOf("20261108080000", "20261109080000"), initialDl)
+        assertEquals(setOf("20261106080000", "20261107080000"), initialSkip)
+
+        val seen = allFiles.toSet()
+        val (noneDl, noneSkip) = BleManager.selectBp2FilesToDownload(allFiles, seen)
+        assertTrue(noneDl.isEmpty())
+        assertTrue(noneSkip.isEmpty())
+
+        val (newDl, newSkip) = BleManager.selectBp2FilesToDownload(allFiles + "20261110080000", seen)
+        assertEquals(listOf("20261110080000"), newDl)
+        assertTrue(newSkip.isEmpty())
     }
 }
