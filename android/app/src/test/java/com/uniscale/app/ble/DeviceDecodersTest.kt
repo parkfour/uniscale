@@ -264,5 +264,9 @@ class DeviceDecodersTest {
         val (newDl, newSkip) = BleManager.selectBp2FilesToDownload(allFiles + "20261110080000", seen)
         assertEquals(listOf("20261110080000"), newDl)
         assertTrue(newSkip.isEmpty())
+
+        // Older files trimmed out of the seen set are not offered again
+        val (trimmedDl, _) = BleManager.selectBp2FilesToDownload(allFiles, setOf("20261109080000"))
+        assertTrue(trimmedDl.isEmpty())
     }
 }

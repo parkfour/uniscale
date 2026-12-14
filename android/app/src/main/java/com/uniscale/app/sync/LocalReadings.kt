@@ -108,7 +108,8 @@ class LocalReadings(context: Context) {
         /**
          * Drops local BP readings that were already uploaded to this hub and are no longer in [hub]
          * within the hub's returned [limit] window (meaning they were deleted on the hub). Unsynced
-         * local readings and readings older than the returned page are preserved.
+         * local readings and readings older than the returned page are preserved. An empty hub
+         * page means a reset or wiped vault, not deliberate deletions, so nothing is dropped.
          */
         fun reconcileDeletedBps(
             local: List<BloodPressureData>,
@@ -116,6 +117,7 @@ class LocalReadings(context: Context) {
             limit: Int,
             isSynced: (BloodPressureData) -> Boolean
         ): List<BloodPressureData> {
+            if (hub.isEmpty()) return local
             val oldestHub = if (hub.size >= limit) hub.minOfOrNull { it.timestamp } else null
             return local.filter { l ->
                 if (!isSynced(l)) return@filter true

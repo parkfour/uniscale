@@ -60,5 +60,9 @@ class LocalReadingsTest {
             limit = 1
         ) { it.timestamp in syncedSet }
         assertEquals(listOf(unsyncedLocal, keptSynced, olderBeyondPage), prunedFull)
+
+        // An empty hub (wiped or reset vault) never prunes the phone's copy
+        val all = listOf(unsyncedLocal, deletedOnHub, keptSynced, olderBeyondPage)
+        assertEquals(all, LocalReadings.reconcileDeletedBps(all, emptyList(), limit = 60) { true })
     }
 }

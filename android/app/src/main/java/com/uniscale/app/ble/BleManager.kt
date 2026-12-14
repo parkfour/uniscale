@@ -135,7 +135,10 @@ class BleManager(
             maxCatchUp: Int = 5
         ): Pair<List<String>, Set<String>> {
             val sorted = timestampedFiles.sorted()
-            val unseen = sorted.filter { it !in seenFiles }
+            // Files are named by time; anything older than the newest seen file was already
+            // skipped or trimmed from seenFiles, so re-offering it would re-prompt old readings.
+            val newestSeen = seenFiles.maxOrNull()
+            val unseen = sorted.filter { it !in seenFiles && (newestSeen == null || it > newestSeen) }
             if (unseen.isEmpty()) return emptyList<String>() to emptySet()
             val cap = if (seenFiles.isEmpty()) maxInitial else maxCatchUp
             return if (unseen.size > cap) {

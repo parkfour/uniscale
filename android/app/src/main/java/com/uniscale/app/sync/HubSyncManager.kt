@@ -427,7 +427,7 @@ class HubSyncManager(
 
     private suspend fun historyRecordsOrNull(type: String, limit: Int): List<JSONObject>? {
         val resp = request("/api/history?record_type=$type&limit=$limit", reportsSyncStatus = true) ?: return null
-        val records = resp.optJSONArray("records") ?: return emptyList()
+        val records = resp.optJSONArray("records") ?: return null
         return (0 until records.length()).mapNotNull { records.optJSONObject(it) }
     }
 
