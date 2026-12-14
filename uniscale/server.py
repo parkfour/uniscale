@@ -1099,24 +1099,54 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             --bg: #0b0f19;
             --surface: #111827;
             --surface-card: #1f2937;
+            --surface-well: #070a13;
+            --ecg-grid: #1e293b;
             --border: #374151;
+            --hairline: rgba(255, 255, 255, 0.06);
+            --hover-border: rgba(255, 255, 255, 0.25);
             --text-main: #f9fafb;
             --text-muted: #9ca3af;
+            --alert-text: #f87171;  /* small red text on red tints: >=4.5:1 */
+            --accent-pink: #f472b6;
             --accent-orange: #f59e0b;
             --accent-blue: #38bdf8;
             --accent-red: #ef4444;
             --accent-green: #10b981;
-            --accent-purple: #8b5cf6;
+            --accent-purple: #a78bfa;  /* violet-400: small purple text on dark tints >=4.5:1 */
         }
         [data-theme="light"] {
             --bg: #f8fafc;
             --surface: #ffffff;
             --surface-card: #f1f5f9;
-            --border: #e2e8f0;
+            --surface-well: #e2e8f0;
+            --ecg-grid: #cbd5e1;
+            --border: #cbd5e1;
+            --hairline: rgba(15, 23, 42, 0.08);
+            --hover-border: rgba(15, 23, 42, 0.22);
             --text-main: #0f172a;
-            --text-muted: #64748b;
+            --text-muted: #475569;
+            --alert-text: #b91c1c;
+            --accent-orange: #92400e;  /* amber-800: >=4.5:1 even on the orange-tinted badges */
+            --accent-pink: #be185d;  /* pink-700: >=4.5:1 on white and pink tints */
+            --accent-blue: #0369a1;
+            --accent-red: #dc2626;
+            --accent-green: #047857;
+            --accent-purple: #6d28d9;
+        }
+        [data-theme="light"] .badge {
+            background: rgba(4, 120, 87, 0.10);
+            border-color: rgba(4, 120, 87, 0.28);
+        }
+        [data-theme="light"] .badge.mtls {
+            background: rgba(3, 105, 161, 0.10);
+            border-color: rgba(3, 105, 161, 0.28);
+        }
+        [data-theme="light"] .badge.interactive {
+            background: rgba(109, 40, 217, 0.10);
+            border-color: rgba(109, 40, 217, 0.28);
         }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        :focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
         body { background: var(--bg); color: var(--text-main); padding: 24px; min-height: 100vh; }
         /* Installed on a phone, the page runs under the status bar and home indicator: keep clear of them. */
         body {
@@ -1135,29 +1165,48 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 24px; }
         @media (min-width: 1000px) { .grid { grid-template-columns: repeat(3, 1fr); } }  /* rows of three on a wide screen */
         .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2); }
+        .grid[aria-busy="true"] .card { opacity: 0.72; }
+        .hub-error-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 18px; border-radius: 12px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: var(--text-main); font-size: 13px; }
+        .hub-error-banner[hidden] { display: none; }
+        .modal-status { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
+        .modal-status[hidden] { display: none; }
+        .modal-status.error { color: var(--accent-red); font-weight: 600; }
+        .sparkline { display: block; width: 100%; height: 28px; margin-top: 6px; }
+        .sparkline polyline { fill: none; stroke: var(--accent-purple); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+        .hub-retry-btn { background: #b91c1c; color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .hub-retry-btn:disabled { opacity: 0.7; cursor: progress; }
         .card.clickable { cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; position: relative; }
-        .card.clickable:hover { transform: translateY(-3px); box-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.45); border-color: rgba(255, 255, 255, 0.25); }
-        .card.clickable .click-hint { font-size: 11px; color: var(--text-muted); opacity: 0.7; transition: opacity 0.15s; }
+        .card.clickable:hover { transform: translateY(-3px); box-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.25); border-color: var(--hover-border); }
+        .card.clickable .click-hint { font-size: 11px; color: var(--text-muted); transition: color 0.15s; }
+        /* Cards that hold their own buttons can't be role=button themselves; their hint is the keyboard entry point. */
+        .hint-btn { background: none; border: none; padding: 0; font: inherit; cursor: pointer; }
         .card.clickable:hover .click-hint { opacity: 1; color: var(--accent-blue); }
         .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
         .card-title { font-size: 15px; font-weight: 600; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
         .metric-main { font-size: 40px; font-weight: 800; line-height: 1.1; margin-bottom: 4px; }
         .metric-sub { font-size: 14px; color: var(--text-muted); }
+        /* Old data: big numbers drop to the muted text colour (still >=4.5:1) instead of fading with opacity. */
+        .metric-stale .metric-main { color: var(--text-muted) !important; }
+        .status-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-top: 6px; background: var(--surface-card); color: var(--text-muted); border: 1px solid var(--border); }
+        .status-chip.normal { background: rgba(16, 185, 129, 0.14); color: var(--accent-green); border-color: rgba(16, 185, 129, 0.35); }
+        .status-chip.warn { background: rgba(245, 158, 11, 0.14); color: var(--accent-orange); border-color: rgba(245, 158, 11, 0.35); }
+        .status-chip.alert { background: rgba(239, 68, 68, 0.14); color: var(--alert-text); border-color: rgba(239, 68, 68, 0.35); }
+        .ts-stale { color: var(--accent-orange) !important; font-weight: 600; }
         .garmin-stats { display: flex; justify-content: space-around; margin-top: 12px; text-align: center; }
         /* Phone width (e.g. the installed app on an iPhone): logo on one line, the buttons in a row under it. */
         @media (max-width: 600px) {
             body { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
             header { flex-direction: column; align-items: stretch; gap: 12px; }
             header > div:last-child { justify-content: flex-start !important; gap: 8px !important; }
-            .header-tagline { display: none; }
+            .sync-status { flex-basis: 100%; }  /* own line under the buttons: phones are where data age matters most */
             .ai-header-btn { padding: 7px 12px; font-size: 12px; }
             .garmin-stats .metric-main { font-size: 26px; }
         }
-        .canvas-container { position: relative; width: 100%; height: 140px; background: #070a13; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-top: 10px; }
+        .canvas-container { position: relative; width: 100%; height: 140px; background: var(--surface-well); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-top: 10px; }
         canvas { width: 100%; height: 100%; display: block; }
         .history-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
         .history-table th { text-align: left; padding: 10px 14px; font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border); }
-        .history-table td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+        .history-table td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--hairline); }
         .tag { font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 600; }
         .tag-weight { background: rgba(139, 92, 246, 0.2); color: var(--accent-purple); }
         .tag-bp { background: rgba(239, 68, 68, 0.2); color: var(--accent-red); }
@@ -1174,10 +1223,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         .modal-title { font-size: 22px; font-weight: 700; color: var(--text-main); }
         .modal-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
         .modal-close { background: transparent; border: none; font-size: 28px; color: var(--text-muted); cursor: pointer; line-height: 1; padding: 0 6px; transition: color 0.15s; }
-        .modal-close:hover { color: #fff; }
+        .modal-close:hover { color: var(--text-main); }
 
         /* Filter period pill buttons */
-        .filter-row { display: flex; gap: 8px; margin-bottom: 20px; background: #070a13; padding: 5px; border-radius: 12px; width: fit-content; border: 1px solid var(--border); }
+        .filter-row { display: flex; gap: 8px; margin-bottom: 20px; background: var(--surface-well); padding: 5px; border-radius: 12px; width: fit-content; border: 1px solid var(--border); }
         .filter-btn { background: transparent; border: none; color: var(--text-muted); padding: 6px 14px; font-size: 13px; font-weight: 600; border-radius: 8px; cursor: pointer; transition: all 0.15s; }
         .filter-btn:hover { color: var(--text-main); }
         .filter-btn.active { background: var(--surface-card); color: var(--text-main); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3); }
@@ -1194,7 +1243,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         .stat-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
         /* Modal Chart */
-        .modal-chart-card { background: #070a13; border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 22px; height: 260px; position: relative; }
+        .modal-chart-card { background: var(--surface-well); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 22px; height: 260px; position: relative; }
         .chart-legend { display: flex; gap: 16px; font-size: 12px; margin-bottom: 8px; justify-content: flex-end; }
         .legend-item { display: flex; align-items: center; gap: 6px; }
         .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
@@ -1248,7 +1297,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         .sleep-bar-container {
             width: 100%;
             height: 12px;
-            background: #070a13;
+            background: var(--surface-well);
             border-radius: 6px;
             overflow: hidden;
             display: flex;
@@ -1348,7 +1397,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
         .supp-edit-table td {
             padding: 8px 10px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid var(--hairline);
             vertical-align: middle;
         }
         .supp-edit-table th:last-child,
@@ -1363,13 +1412,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         .supp-input, .supp-select {
             background: var(--surface);
             border: 1px solid var(--border);
-            color: #fff;
+            color: var(--text-main);
             padding: 6px 10px;
             border-radius: 6px;
             font-size: 13px;
             width: 100%;
             box-sizing: border-box;
-            outline: none;
         }
         .supp-input:focus, .supp-select:focus {
             border-color: #f59e0b;
@@ -1407,7 +1455,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             border-bottom-right-radius: 4px;
         }
         .chat-bubble.ai {
-            background: #0f172a;
+            background: var(--surface-card);
             border: 1px solid var(--border);
             color: var(--text-main);
             margin-right: auto;
@@ -1420,7 +1468,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             margin-bottom: 14px;
         }
         .prompt-chip {
-            background: #070a13;
+            background: var(--surface-well);
             border: 1px solid var(--border);
             border-radius: 999px;
             padding: 6px 12px;
@@ -1465,8 +1513,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     <span>✨</span>
                     <span>Consult <span class="assistant-name">Dr. Gemma</span></span>
                 </button>
-                <div class="header-tagline" style="font-size: 13px; color: var(--text-muted);">
-                    100% Local Health Cloud
+                <div id="sync-status" class="sync-status" style="font-size: 12px; color: var(--text-muted);">
+                    Newest reading: --
                 </div>
             </div>
         </header>
@@ -1534,9 +1582,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             </form>
         </dialog>
 
+        <div id="hub-error-banner" class="hub-error-banner" role="alert" hidden>
+            <span id="hub-error-text">Unable to reach the Health Hub.</span>
+            <button type="button" id="hub-retry-btn" class="hub-retry-btn" onclick="retryDashboardLoad()">Retry</button>
+        </div>
+
         <!-- Top Status Card: Garmin Watch (as requested at the top) -->
-        <div class="grid">
-            <div class="card clickable" style="border-top: 3px solid var(--accent-orange); grid-column: 1 / -1;" onclick="openDeviceModal()">
+        <div class="grid" id="dashboard-grid" aria-busy="true">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid var(--accent-orange); grid-column: 1 / -1;" onclick="openDeviceModal()">
                 <div class="card-header">
                     <span class="card-title">
                         <span style="color: var(--accent-orange); font-size: 18px;">●</span>
@@ -1547,29 +1600,29 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         <span class="badge" id="garmin-badge" style="background: rgba(245, 158, 11, 0.15); color: var(--accent-orange); border-color: rgba(245, 158, 11, 0.3);">Active Watch Link</span>
                     </div>
                 </div>
-                <div class="garmin-stats">
+                <div class="garmin-stats" id="garmin-stats">
                     <div>
                         <div class="metric-main" id="garmin-steps">--</div>
-                        <div class="metric-sub">Steps Today</div>
+                        <div class="metric-sub" id="garmin-steps-sub">Steps</div>
                     </div>
                     <div>
                         <div class="metric-main" style="color: var(--accent-blue);" id="garmin-dist">-- km</div>
                         <div class="metric-sub">Distance</div>
                     </div>
                     <div>
-                        <div class="metric-main" style="color: var(--accent-red);" id="garmin-rhr">-- <span style="font-size: 18px; font-weight: 500;">bpm</span></div>
+                        <div class="metric-main" id="garmin-rhr">-- <span style="font-size: 18px; font-weight: 500;">bpm</span></div>
                         <div class="metric-sub" id="garmin-rhr-sub">Resting Heart Rate</div>
                     </div>
                 </div>
             </div>
 
             <!-- Last Workout Card -->
-            <div class="card clickable" style="border-top: 3px solid #f97316;" onclick="openWorkoutModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #f97316;" onclick="openWorkoutModal()">
                 <div class="card-header">
                     <span class="card-title">Last Workout</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for history ↗</span>
-                        <span class="badge" id="workout-sport" style="background: rgba(249, 115, 22, 0.15); color: #f97316;">--</span>
+                        <span class="badge" id="workout-sport" style="background: rgba(249, 115, 22, 0.15); color: var(--accent-orange);">--</span>
                     </div>
                 </div>
                 <div class="metric-main" id="workout-main">-- <span style="font-size: 18px; font-weight: 500;">km</span></div>
@@ -1580,7 +1633,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             </div>
 
             <!-- Weight Card -->
-            <div class="card clickable" style="border-top: 3px solid var(--accent-purple);" onclick="openWeightModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid var(--accent-purple);" onclick="openWeightModal()">
                 <div class="card-header">
                     <span class="card-title">Weight & Body Composition</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -1590,11 +1643,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 </div>
                 <div class="metric-main" id="weight-lb">--.- <span style="font-size: 18px; font-weight: 500;">lb</span></div>
                 <div class="metric-sub" id="weight-kg">(--.- kg)</div>
+                <div id="weight-range-chip"></div>
+                <div class="metric-sub" id="weight-delta" style="margin-top: 4px;"></div>
+                <svg id="weight-spark" class="sparkline" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"></svg>
                 <div class="metric-sub" style="margin-top: 8px;" id="weight-ts">Awaiting measurement</div>
             </div>
 
             <!-- Blood Pressure Card -->
-            <div class="card clickable" style="border-top: 3px solid var(--accent-red);" onclick="openBpModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid var(--accent-red);" onclick="openBpModal()">
                 <div class="card-header">
                     <span class="card-title">Blood Pressure & Pulse</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -1603,20 +1659,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     </div>
                 </div>
                 <div class="metric-main" id="bp-val">---/-- <span style="font-size: 18px; font-weight: 500;">mmHg</span></div>
-                <div class="metric-sub" style="color: var(--accent-red); font-weight: 600;" id="bp-pulse">Pulse: -- bpm</div>
+                <div class="metric-sub" style="font-weight: 600;" id="bp-pulse">Pulse: -- bpm</div>
+                <div id="bp-status-chip"></div>
                 <div class="metric-sub" style="margin-top: 8px;" id="bp-ts">Awaiting cuff reading</div>
             </div>
 
             <!-- Sleep Architecture & Recovery Card -->
-            <div class="card clickable" style="border-top: 3px solid #8b5cf6;" onclick="openSleepModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #8b5cf6;" onclick="openSleepModal()">
                 <div class="card-header">
                     <span class="card-title">Sleep Architecture & Recovery</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for sleep stages ↗</span>
-                        <span class="badge" id="sleep-badge" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6;">-- Score</span>
+                        <span class="badge" id="sleep-badge" style="background: rgba(139, 92, 246, 0.15); color: var(--accent-purple);">-- Score</span>
                     </div>
                 </div>
                 <div class="metric-main" id="sleep-duration">-- <span style="font-size: 18px; font-weight: 500;">hrs</span></div>
+                <div id="sleep-status-chip"></div>
                 <div class="sleep-bar-container" id="sleep-stages-bar">
                     <div class="sleep-seg-deep" style="width: 20%;" title="Deep Sleep"></div>
                     <div class="sleep-seg-rem" style="width: 25%;" title="REM Sleep"></div>
@@ -1635,24 +1693,24 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <div class="card" style="border-top: 3px solid var(--accent-blue);">
                 <div class="card-header">
                     <span class="card-title">Lead-I ECG (Viatom BP2)</span>
-                    <span class="badge" id="ecg-hr">125 Hz Lead-I</span>
+                    <span class="badge" id="ecg-hr">-- bpm</span>
                 </div>
                 <div class="canvas-container">
                     <canvas id="ecgCanvas"></canvas>
                 </div>
                 <div class="metric-sub" style="margin-top: 8px; display: flex; justify-content: space-between;">
-                    <span id="ecg-status">Normal Sinus Rhythm</span>
-                    <span id="ecg-ts">Saved trace</span>
+                    <span id="ecg-status">No ECG recorded</span>
+                    <span id="ecg-ts">Awaiting trace</span>
                 </div>
             </div>
 
             <!-- Daily Protocol & Supplements Tracker Card -->
-            <div class="card clickable" style="border-top: 3px solid #f59e0b;" onclick="openSupplementsModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #f59e0b;" onclick="openSupplementsModal()">
                 <div class="card-header">
                     <span class="card-title">Daily Protocol & Supplements</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click to edit & review ↗</span>
-                        <span class="badge" id="supp-badge" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b;">--</span>
+                        <span class="badge" id="supp-badge" style="background: rgba(245, 158, 11, 0.15); color: var(--accent-orange);">--</span>
                     </div>
                 </div>
                 <div class="metric-main" id="supp-progress-val">--% <span style="font-size: 18px; font-weight: 500;">Adherence</span></div>
@@ -1670,8 +1728,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         <span id="counter-title">Counter</span>
                     </span>
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <span class="click-hint">Click for controls ↗</span>
-                        <span class="badge" id="counter-badge" style="background: rgba(14, 165, 233, 0.15); color: #0ea5e9; border-color: rgba(14, 165, 233, 0.3);">Daily</span>
+                        <button type="button" class="click-hint hint-btn" onclick="event.stopPropagation(); openCounterModal()">Click for controls ↗</button>
+                        <span class="badge" id="counter-badge" style="background: rgba(14, 165, 233, 0.15); color: var(--accent-blue); border-color: rgba(14, 165, 233, 0.3);">Daily</span>
                     </div>
                 </div>
                 <div id="counter-elements" style="display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center; gap: 8px; margin-top: 10px;"></div>
@@ -1687,8 +1745,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         Dwell Places (>1 hr)
                     </span>
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <span class="click-hint">Click for places & map ↗</span>
-                        <span class="badge" id="places-badge" style="background: rgba(99, 102, 241, 0.15); color: #818cf8; border-color: rgba(99, 102, 241, 0.3);">OwnTracks</span>
+                        <button type="button" class="click-hint hint-btn" onclick="event.stopPropagation(); openPlacesModal()">Click for places & map ↗</button>
+                        <span class="badge" id="places-badge" style="background: rgba(99, 102, 241, 0.15); color: var(--accent-purple); border-color: rgba(99, 102, 241, 0.3);">OwnTracks</span>
                     </div>
                 </div>
                 <div class="metric-main" id="places-count-val">-- <span style="font-size: 18px; font-weight: 500;">Places</span></div>
@@ -1705,7 +1763,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         <span style="color: #14b8a6; font-size: 18px;">●</span>
                         Patterns
                     </span>
-                    <span class="badge" id="patterns-badge" style="background: rgba(20, 184, 166, 0.15); color: #14b8a6; border-color: rgba(20, 184, 166, 0.3);">90 days</span>
+                    <span class="badge" id="patterns-badge" style="background: rgba(20, 184, 166, 0.15); color: var(--accent-green); border-color: rgba(20, 184, 166, 0.3);">90 days</span>
                     <button id="patterns-refresh" class="ai-header-btn plain" style="font-size: 11px; padding: 2px 8px; margin-left: 6px;" onclick="loadPatterns()" title="Recompute the patterns from the latest data">Refresh</button>
                 </div>
                 <ul id="patterns-list" style="margin: 10px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5;"></ul>
@@ -1713,26 +1771,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             </div>
 
             <!-- Clinical Labs & Blood Biomarkers Card -->
-            <div class="card clickable" style="border-top: 3px solid #10b981;" onclick="openLabModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #10b981;" onclick="openLabModal()">
                 <div class="card-header">
                     <span class="card-title">Clinical Labs & Biomarkers</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for panel ↗</span>
-                        <span class="badge" id="lab-provider" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">--</span>
+                        <span class="badge" id="lab-provider" style="background: rgba(16, 185, 129, 0.15); color: var(--accent-green);">--</span>
                     </div>
                 </div>
                 <div class="metric-main" id="lab-main">-- <span style="font-size: 18px; font-weight: 500;">Biomarkers</span></div>
                 <div class="metric-sub" id="lab-highlights" style="color: var(--text-main); font-weight: 500; margin-top: 4px;">Awaiting lab results</div>
+                <div id="lab-range-chip"></div>
                 <div class="metric-sub" style="margin-top: 8px;" id="lab-ts">Awaiting report import</div>
             </div>
 
             <!-- Sovereign Genomics & Pharmacogenomics Card -->
-            <div class="card clickable" style="border-top: 3px solid #ec4899;" onclick="openGenomicsModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #ec4899;" onclick="openGenomicsModal()">
                 <div class="card-header">
                     <span class="card-title">Genomics & Pharmacogenomics</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for profile ↗</span>
-                        <span class="badge" id="gen-badge" style="background: rgba(236, 72, 153, 0.15); color: #ec4899;">DNA</span>
+                        <span class="badge" id="gen-badge" style="background: rgba(236, 72, 153, 0.15); color: var(--accent-pink);">DNA</span>
                     </div>
                 </div>
                 <div class="metric-main" id="gen-main" style="font-size: 28px;">--</div>
@@ -1743,12 +1802,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             </div>
 
             <!-- Biological Age & Longevity Card -->
-            <div class="card clickable" style="border-top: 3px solid #06b6d4;" onclick="openLongevityModal()">
+            <div class="card clickable" role="button" tabindex="0" style="border-top: 3px solid #06b6d4;" onclick="openLongevityModal()">
                 <div class="card-header">
                     <span class="card-title">Biological Age & Longevity</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span class="click-hint">Click for trajectory ↗</span>
-                        <span class="badge" id="longevity-badge" style="background: rgba(6, 182, 212, 0.15); color: #06b6d4; border-color: rgba(6, 182, 212, 0.3);">--</span>
+                        <span class="badge" id="longevity-badge" style="background: rgba(6, 182, 212, 0.15); color: var(--accent-blue); border-color: rgba(6, 182, 212, 0.3);">--</span>
                     </div>
                 </div>
                 <div class="metric-main" id="pheno-age-val">-- <span style="font-size: 18px; font-weight: 500;">PhenoAge</span></div>
@@ -1803,6 +1862,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             </div>
 
             <!-- Stats Grid -->
+            <div id="modalStatus" class="modal-status" role="status" hidden></div>
             <div id="modalStatsGrid" class="modal-stats-grid"></div>
 
             <!-- Chart Canvas Container -->
@@ -1853,7 +1913,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             </div>
 
             <!-- Conversation Body -->
-            <div id="chatMessages" style="flex: 1; overflow-y: auto; padding: 14px; background: #070a13; border: 1px solid var(--border); border-radius: 14px; margin-bottom: 14px;">
+            <div id="chatMessages" style="flex: 1; overflow-y: auto; padding: 14px; background: var(--surface-well); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 14px;">
                 <div class="chat-bubble ai">
                     <strong style="color: var(--accent-purple);">Dr. Gemma:</strong><br/>
                     Hello<span id="chat-greeting-name"></span>. I have loaded your health vault: lab results, biological age, sleep and HRV telemetry, body composition, and genomic markers.
@@ -1865,7 +1925,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <!-- Input area -->
             <div style="display: flex; gap: 10px; align-items: center;">
                 <input type="text" id="chatInput" placeholder="Ask Dr. Gemma about your health telemetry, labs, or recovery..." 
-                       style="flex: 1; background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; color: #fff; font-size: 14px; outline: none;"
+                       style="flex: 1; background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; color: var(--text-main); font-size: 14px;"
                        onkeydown="if(event.key==='Enter') sendChatMessage()"/>
                 <button onclick="sendChatMessage()" id="chatSendBtn" 
                         style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #fff; border: none; padding: 12px 20px; border-radius: 12px; font-weight: 700; cursor: pointer;">
@@ -1898,29 +1958,84 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             activity: []
         };
 
+        function showHubError(msg) {
+            const banner = document.getElementById('hub-error-banner');
+            const text = document.getElementById('hub-error-text');
+            if (text) text.innerText = msg;
+            if (banner) banner.hidden = false;
+        }
+        function clearHubError() {
+            const banner = document.getElementById('hub-error-banner');
+            if (banner) banner.hidden = true;
+        }
+        // The banner stays up while retrying (loadSummary clears it on success), with the button showing progress.
+        async function retryDashboardLoad() {
+            const btn = document.getElementById('hub-retry-btn');
+            const grid = document.getElementById('dashboard-grid');
+            btn.disabled = true;
+            btn.textContent = 'Retrying…';
+            if (grid) grid.setAttribute('aria-busy', 'true');
+            try {
+                await Promise.all([loadSummary(), loadHistory()]);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Retry';
+            }
+        }
+
         async function loadSummary() {
+            const grid = document.getElementById('dashboard-grid');
             try {
                 const res = await fetch('/api/summary');
+                if (!res.ok) throw new Error(`Summary request failed (${res.status})`);
                 const data = esc(await res.json());
+                clearHubError();
                 
                 if (data.latest_weight) {
                     const w = data.latest_weight;
-                    document.getElementById('weight-lb').innerHTML = `${w.weight_lb || (w.weight_kg * 2.20462).toFixed(1)} <span style="font-size: 18px; font-weight: 500;">lb</span>`;
+                    const latestLb = Number(w.weight_lb || (w.weight_kg * 2.20462).toFixed(1));
+                    document.getElementById('weight-lb').innerHTML = `${latestLb} <span style="font-size: 18px; font-weight: 500;">lb</span>`;
                     document.getElementById('weight-kg').innerText = `(${w.weight_kg} kg)`;
                     document.getElementById('weight-dev').innerText = w.device_name || 'Scale';
-                    document.getElementById('weight-ts').innerText = fmtTs(w.timestamp || '');
+                                        applyFreshness('weight-ts', fmtTs(w.timestamp || ''), w.timestamp, 7);
+                    const wChip = document.getElementById('weight-range-chip');
+                    if (wChip && w.bmi) {
+                        const bmi = Number(w.bmi);
+                        const cls = bmi < 18.5 || bmi >= 30 ? 'alert' : (bmi >= 25 ? 'warn' : 'normal');
+                        const lbl = bmi < 18.5 ? 'Underweight' : (bmi < 25 ? 'Normal BMI' : (bmi < 30 ? 'Overweight' : 'Obese'));
+                        wChip.innerHTML = `<span class="status-chip ${cls}">BMI ${bmi.toFixed(1)} · ${lbl} (18.5–24.9)</span>`;
+                    }
+                    updateWeightDelta(latestLb, w.timestamp);
                 }
 
                 if (data.latest_bp) {
                     const bp = data.latest_bp;
                     document.getElementById('bp-val').innerHTML = `${bp.systolic}/${bp.diastolic} <span style="font-size: 18px; font-weight: 500;">mmHg</span>`;
-                    document.getElementById('bp-pulse').innerText = `Pulse: ${bp.pulse ?? "--"} bpm`;
+                    const pulseEl = document.getElementById('bp-pulse');
+                    pulseEl.innerText = `Pulse: ${bp.pulse ?? "--"} bpm`;
+                    pulseEl.style.color = (bp.pulse && hrOutOfRange(bp.pulse)) ? 'var(--accent-red)' : 'var(--text-muted)';
+                    const bpChip = document.getElementById('bp-status-chip');
+                    if (bpChip) {
+                        const c = classifyBp(bp.systolic, bp.diastolic);
+                        bpChip.innerHTML = `<span class="status-chip ${c.cls}">${c.label}</span>`;
+                    }
                     document.getElementById('bp-dev').innerText = bp.device_name || 'Cuff';
-                    document.getElementById('bp-ts').innerText = fmtTs(bp.timestamp || '');
+                    applyFreshness('bp-ts', fmtTs(bp.timestamp || ''), bp.timestamp, 7);
                 }
 
                 if (data.latest_activity) {
                     const act = data.latest_activity;
+                    const todayStr = new Date().toLocaleDateString('en-CA');
+                    const isToday = act.date === todayStr;
+                    const statsEl = document.getElementById('garmin-stats');
+                    if (statsEl) statsEl.classList.toggle('metric-stale', Boolean(act.date && !isToday));
+                    const stepsSub = document.getElementById('garmin-steps-sub');
+                    if (stepsSub) {
+                        const age = act.date && !isToday ? fmtRelativeAge(act.date) : null;
+                        // Non-breaking hyphens/space: the narrow phone column must not split the date or '37d ago'.
+                        const nb = t => t.replace(/-/g, '\u2011').replace(/ /g, '\u00a0');
+                        stepsSub.innerText = isToday ? 'Steps Today' : (act.date ? `Steps (${nb(act.date)}${age ? ' · ' + nb(age.label) : ''})` : 'Steps');
+                    }
                     if (act.steps !== undefined && act.steps !== null) {
                         document.getElementById('garmin-steps').innerText = Number(act.steps).toLocaleString();
                     }
@@ -1929,7 +2044,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     }
                     if (data.latest_resting_hr) {
                         const r = data.latest_resting_hr;
-                        document.getElementById('garmin-rhr').innerHTML = `${r.bpm} <span style="font-size: 18px; font-weight: 500;">bpm</span>`;
+                        const rhrEl = document.getElementById('garmin-rhr');
+                        rhrEl.innerHTML = `${r.bpm} <span style="font-size: 18px; font-weight: 500;">bpm</span>`;
+                        rhrEl.style.color = hrOutOfRange(r.bpm) ? 'var(--accent-red)' : 'var(--text-main)';
                         document.getElementById('garmin-rhr-sub').innerText =
                             r.date === act.date ? 'Resting Heart Rate' : `Resting Heart Rate (${r.date})`;
                     }
@@ -1941,11 +2058,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
                 if (data.latest_ecg && data.latest_ecg.samples_mv) {
                     drawEcg(data.latest_ecg.samples_mv);
-                    document.getElementById('ecg-hr').innerText = `${data.latest_ecg.heart_rate || 75} bpm`;
-                    document.getElementById('ecg-status').innerText = data.latest_ecg.rhythm_status || 'Normal Sinus Rhythm';
-                    document.getElementById('ecg-ts').innerText = fmtTs(data.latest_ecg.timestamp || '');
+                    document.getElementById('ecg-hr').innerText = data.latest_ecg.heart_rate
+                        ? `${data.latest_ecg.heart_rate} bpm`
+                        : '-- bpm';
+                    document.getElementById('ecg-status').innerText = data.latest_ecg.rhythm_status || 'Rhythm not classified';
+                    applyFreshness('ecg-ts', fmtTs(data.latest_ecg.timestamp || '') || 'Recorded trace', data.latest_ecg.timestamp, 30);
                 } else {
                     drawGridOnly();
+                    document.getElementById('ecg-hr').innerText = '-- bpm';
+                    document.getElementById('ecg-status').innerText = 'No ECG recorded';
+                    document.getElementById('ecg-ts').innerText = 'No trace saved';
                 }
 
                 if (data.latest_lab && data.latest_lab.markers) {
@@ -1959,8 +2081,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     const egfr = m.egfr ? `eGFR: ${m.egfr.value}` : '';
                     const parts = [chol, hdl, a1c, egfr].filter(Boolean);
                     document.getElementById('lab-highlights').innerText = parts.join(' | ') || 'Comprehensive Panel';
+                    // The lab's own H/L flags against its printed reference ranges; the panel modal lists which.
+                    const flagged = Object.values(m).filter(v => v && (v.flag === 'H' || v.flag === 'L'));
+                    document.getElementById('lab-range-chip').innerHTML = flagged.length
+                        ? `<span class="status-chip warn">${flagged.length} outside lab range: ${flagged.slice(0, 3).map(v => v.name || '').filter(Boolean).join(', ')}${flagged.length > 3 ? '…' : ''}</span>`
+                        : `<span class="status-chip normal">All within lab range</span>`;
                     document.getElementById('lab-provider').innerText = lab.lab_name || 'Lab';
-                    document.getElementById('lab-ts').innerText = 'Collected: ' + (lab.timestamp || '').substring(0, 10);
+                    applyFreshness('lab-ts', 'Collected: ' + (lab.timestamp || '').substring(0, 10), lab.timestamp, 365);
                 }
 
                 // Longevity & Biological Age
@@ -2002,13 +2129,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         (w.aerobic_training_effect ? ` • TE ${w.aerobic_training_effect}` : '') +
                         (fmtHrr(w) ? ` • ${fmtHrr(w)}` : '');
                     document.getElementById('workout-badges').innerHTML = badgesHtml(w);
-                    document.getElementById('workout-ts').innerText = `${fmtWhen(w.timestamp)} • ${w.device_name || 'device'}`;
+                    applyFreshness('workout-ts', `${fmtWhen(w.timestamp)} • ${w.device_name || 'device'}`, w.timestamp, 7);
                 }
 
                 if (data.latest_sleep) {
                     const sl = data.latest_sleep;
-                    const durHrs = sl.duration_hours || (sl.duration_seconds / 3600).toFixed(1);
+                    const durHrsNum = Number(sl.duration_hours || (sl.duration_seconds / 3600));
+                    const durHrs = sl.duration_hours || durHrsNum.toFixed(1);
                     document.getElementById('sleep-duration').innerHTML = `${durHrs} <span style="font-size: 18px; font-weight: 500;">hrs</span>`;
+                    const slChip = document.getElementById('sleep-status-chip');
+                    if (slChip && !isNaN(durHrsNum)) {
+                        const cls = durHrsNum >= 7 && durHrsNum <= 9 ? 'normal' : (durHrsNum >= 6 ? 'warn' : 'alert');
+                        const lbl = durHrsNum >= 7 && durHrsNum <= 9 ? 'Optimal (7–9h)' : (durHrsNum < 7 ? 'Short (<7h)' : 'Long (>9h)');
+                        slChip.innerHTML = `<span class="status-chip ${cls}">${lbl}</span>`;
+                    }
                     if (sl.sleep_score) {
                         document.getElementById('sleep-badge').innerText = `${sl.sleep_score}/100 Score`;
                     } else if (sl.estimated_sleep_score) {
@@ -2033,7 +2167,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     document.getElementById('sleep-breakdown').innerText = `Deep: ${deepM}m (${deepPct}%) • REM: ${remM}m (${remPct}%) • Light: ${lightM}m`;
                     document.getElementById('sleep-hrv').innerText = sl.hrv_rmssd_ms ? `HRV: ${sl.hrv_rmssd_ms} ms` : 'HRV: --';
                     document.getElementById('sleep-spo2').innerText = sl.avg_spo2 ? `SpO2: ${sl.avg_spo2}%` : 'SpO2: --';
-                    document.getElementById('sleep-date').innerText = (sl.date || (sl.timestamp || '').substring(0, 10));
+                    const sleepDate = sl.date || (sl.timestamp || '').substring(0, 10);
+                    applyFreshness('sleep-date', sleepDate, sleepDate, 2);
                 }
 
                 // Daily Protocol & Supplements Tracker Card
@@ -2094,9 +2229,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                             container.innerHTML = places.slice(0, 4).map(p => {
                                 const name = p.name || `${p.avg_lat.toFixed(3)}, ${p.avg_lon.toFixed(3)}`;
                                 const dateSub = p.date ? `<span style="font-size: 11px; color: var(--text-muted); font-weight: normal;"> (${p.date})</span>` : '';
-                                return `<div class="clickable" onclick="event.stopPropagation(); openPlacesModal('${p.id}')" style="font-size: 13px; display: flex; justify-content: space-between; padding: 2px 4px; border-radius: 4px; transition: background 0.15s;" onmouseover="this.style.background='rgba(99,102,241,0.1)'" onmouseout="this.style.background='transparent'">
+                                return `<div class="clickable place-row" role="button" tabindex="0" onclick="event.stopPropagation(); openPlacesModal('${p.id}')" style="font-size: 13px; display: flex; justify-content: space-between; padding: 2px 4px; border-radius: 4px; transition: background 0.15s;" onmouseover="this.style.background='rgba(99,102,241,0.1)'" onmouseout="this.style.background='transparent'">
                                     <span style="font-weight: 500;">📍 ${name}${dateSub}</span>
-                                    <span style="color: #818cf8; font-weight: 600;">${p.dwell_formatted}</span>
+                                    <span style="color: var(--accent-purple); font-weight: 600;">${p.dwell_formatted}</span>
                                 </div>`;
                             }).join('');
                         }
@@ -2104,17 +2239,34 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 }
 
                 document.getElementById('record-count').innerText = `${data.total_records} records stored`;
+                // Age of the newest stored reading, not of this page refresh: a hub that stopped receiving data must look stale.
+                const newest = [data.latest_weight, data.latest_bp, data.latest_ecg, data.latest_sleep, data.latest_activity]
+                    .map(r => r && (r.timestamp || r.date))
+                    .filter(Boolean)
+                    .map(t => ({ t, ms: new Date(/^\d{4}-\d{2}-\d{2}$/.test(t) ? t + 'T12:00:00' : t).getTime() }))
+                    .filter(x => !isNaN(x.ms))
+                    .sort((a, b) => b.ms - a.ms)[0];
+                applyFreshness('sync-status', 'Newest reading', newest && newest.t, 1);
+                if (!newest) document.getElementById('sync-status').innerText = 'No readings yet';
             } catch (e) {
                 console.error("Summary error:", e);
+                showHubError(`Failed to load health summary (${e.message || 'network error'}).`);
+            } finally {
+                if (grid) grid.setAttribute('aria-busy', 'false');
             }
         }
 
         async function loadHistory() {
+            const tbody = document.getElementById('history-body');
             try {
                 const res = await fetch('/api/history?limit=100');
+                if (!res.ok) throw new Error(`History request failed (${res.status})`);
                 const data = esc(await res.json());
-                const tbody = document.getElementById('history-body');
                 tbody.innerHTML = '';
+                if (!data.records || data.records.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--text-muted); padding: 24px;">No health records logged yet.</td></tr>';
+                    return;
+                }
 
                 data.records.forEach(r => {
                     const tr = document.createElement('tr');
@@ -2187,6 +2339,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 });
             } catch (e) {
                 console.error("History error:", e);
+                showHubError(`Failed to load record history (${e.message || 'network error'}).`);
+                if (tbody) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--accent-red); padding: 24px;">Could not load history. Use Retry above.</td></tr>';
+                }
             }
         }
 
@@ -2199,7 +2355,48 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             scroll.style.maxHeight = '240px';
             scroll.onscroll = null;
             document.getElementById('detailModal').classList.add('open');
+            modalError = null;
+            syncModalStatus();
         }
+
+        // Every detail view fetches on open; instead of guarding ~30 call sites, one wrapper reports
+        // loading and failures in the open modal. The 15 s summary poll is excluded (it has its own banner).
+        let modalInflight = 0, modalError = null;
+        function modalIsOpen() { return document.getElementById('detailModal').classList.contains('open'); }
+        function syncModalStatus() {
+            const el = document.getElementById('modalStatus');
+            if (!el) return;
+            const text = modalError || (modalInflight > 0 ? 'Loading…' : '');
+            el.hidden = !text || !modalIsOpen();
+            el.textContent = text;
+            el.classList.toggle('error', Boolean(modalError));
+            el.setAttribute('role', modalError ? 'alert' : 'status');
+        }
+        function reportModalError(msg) {
+            if (!modalIsOpen()) return;
+            modalError = `${msg}. Close and reopen to try again.`;
+            syncModalStatus();
+        }
+        const rawFetch = window.fetch.bind(window);
+        window.fetch = async (input, init) => {
+            const url = String(input && input.url || input);
+            const tracked = modalIsOpen() && !url.includes('/api/summary');
+            if (tracked) { modalInflight++; syncModalStatus(); }
+            try {
+                const res = await rawFetch(input, init);
+                if (tracked && !res.ok) reportModalError(`Could not load this view (HTTP ${res.status})`);
+                return res;
+            } catch (e) {
+                if (tracked) reportModalError('Could not reach the Health Hub');
+                throw e;
+            } finally {
+                if (tracked) { modalInflight--; syncModalStatus(); }
+            }
+        };
+        window.addEventListener('unhandledrejection', (e) => {
+            console.error('Unhandled:', e.reason);
+            if (!modalError) reportModalError('Something went wrong loading this view');
+        });
 
         function closeModal() {
             document.getElementById('detailModal').classList.remove('open');
@@ -2215,6 +2412,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') closeModal();
+            if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card.clickable[role="button"], .place-row[role="button"]')) {
+                e.preventDefault();
+                e.target.click();
+            }
         });
 
         function setPeriod(period) {
@@ -2274,7 +2475,49 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const res = await fetch('/api/history?record_type=weight&limit=2000');
             const data = esc(await res.json());
             cachedRecords.weight = data.records;
+            for (const p of ['week', 'month', 'year', 'all']) {
+                currentPeriod = p;
+                if (filterByPeriod(cachedRecords.weight).length > 0) break;
+            }
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.period === currentPeriod));
             renderWeightModal();
+        }
+
+        // Oldest -> newest values as a polyline across the card; nothing drawn under two points.
+        function drawSparkline(id, values) {
+            const svg = document.getElementById(id);
+            if (!svg) return;
+            const v = values.filter(x => Number.isFinite(x));
+            if (v.length < 2) { svg.innerHTML = ''; return; }
+            const min = Math.min(...v), max = Math.max(...v), span = (max - min) || 1;
+            const pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(2)},${(22 - (x - min) / span * 20).toFixed(2)}`).join(' ');
+            svg.innerHTML = `<polyline points="${pts}"/>`;
+        }
+        let weightDeltaFor = null;  // timestamp the delta was computed for: refetch only when a new weigh-in lands, not on every 15 s poll
+        async function updateWeightDelta(latestLb, latestTs) {
+            const el = document.getElementById('weight-delta');
+            if (!el || latestTs === weightDeltaFor) return;
+            weightDeltaFor = latestTs;
+            try {
+                const res = await fetch('/api/history?record_type=weight&limit=30');
+                if (!res.ok) { weightDeltaFor = null; return; }
+                const data = esc(await res.json());
+                const recs = (data.records || []).filter(r => r.weight_kg !== undefined);
+                if (recs.length < 2) { el.innerText = ''; return; }
+                const toLb = r => Number(r.weight_lb || (r.weight_kg * 2.20462));
+                const prevLb = toLb(recs[1]);
+                const diffPrev = latestLb - prevLb;
+                const cutoff30 = Date.now() - 30 * 24 * 3600 * 1000;
+                const recent30 = recs.slice(1).filter(r => new Date(r.timestamp || r.date) >= cutoff30);
+                const parts = [`${diffPrev >= 0 ? '+' : ''}${diffPrev.toFixed(1)} lb vs prev`];
+                if (recent30.length >= 1) {
+                    const avg30 = recent30.reduce((s, r) => s + toLb(r), 0) / recent30.length;
+                    const diff30 = latestLb - avg30;
+                    parts.push(`${diff30 >= 0 ? '+' : ''}${diff30.toFixed(1)} lb vs 30d avg`);
+                }
+                el.innerText = parts.join(' · ');
+                drawSparkline('weight-spark', recs.slice().reverse().map(toLb));
+            } catch (_) { weightDeltaFor = null; }  // retry on the next poll
         }
 
         function renderWeightModal() {
@@ -2319,7 +2562,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 </div>
                 <div class="stat-box">
                     <div class="stat-label">BMI</div>
-                    <div class="stat-value" style="color: var(--accent-orange);">${latest.bmi ? latest.bmi.toFixed(1) : (latest.weight_kg / 3.06).toFixed(1)}</div>
+                    <div class="stat-value" style="color: var(--accent-orange);">${latest.bmi ? Number(latest.bmi).toFixed(1) : '--'}</div>
                     <div class="stat-sub">Normal (18.5 - 24.9)</div>
                 </div>
                 <div class="stat-box">
@@ -2344,7 +2587,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 filtered.map(r => ({
                     time: new Date(r.timestamp),
                     val1: r.weight_lb || (r.weight_kg * 2.20462),
-                    val2: r.bmi || (r.weight_kg / 3.06)
+                    val2: r.bmi ?? null
                 })),
                 '#8b5cf6',
                 '#f59e0b',
@@ -2417,23 +2660,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const pulses = filtered.map(r => r.pulse).filter(p => p > 0);
             const avgPulse = pulses.length ? Math.round(pulses.reduce((a, b) => a + b, 0) / pulses.length) : '--';
 
-            let bpCategory = 'Normal';
-            let catColor = 'var(--accent-green)';
-            if (latest.systolic >= 140 || latest.diastolic >= 90) {
-                bpCategory = 'Stage 2 HTN';
-                catColor = 'var(--accent-red)';
-            } else if (latest.systolic >= 130 || latest.diastolic >= 80) {
-                bpCategory = 'Stage 1 HTN';
-                catColor = 'var(--accent-orange)';
-            } else if (latest.systolic >= 120 && latest.diastolic < 80) {
-                bpCategory = 'Elevated';
-                catColor = 'var(--accent-orange)';
-            }
+            const cat = classifyBp(latest.systolic, latest.diastolic);
+            const bpCategory = cat.short;
+            const catColor = { normal: 'var(--accent-green)', warn: 'var(--accent-orange)', alert: 'var(--accent-red)' }[cat.cls];
 
             statsGrid.innerHTML = `
                 <div class="stat-box">
                     <div class="stat-label">Latest Blood Pressure</div>
-                    <div class="stat-value" style="color: var(--accent-red);">${latest.systolic}/${latest.diastolic} <span style="font-size: 13px;">mmHg</span></div>
+                    <div class="stat-value" style="color: ${catColor};">${latest.systolic}/${latest.diastolic} <span style="font-size: 13px;">mmHg</span></div>
                     <div class="stat-sub">Pulse: ${latest.pulse ?? "--"} bpm</div>
                 </div>
                 <div class="stat-box">
@@ -2518,9 +2752,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const rhr = act.resting_heart_rate || '--';
             const f = watchDayFields(act);
 
+            const stepsLabel = act.date === new Date().toLocaleDateString('en-CA')
+                ? 'Steps Today'
+                : (act.date ? `Steps (${act.date})` : 'Steps');
+
             statsGrid.innerHTML = `
                 <div class="stat-box">
-                    <div class="stat-label">Steps Today</div>
+                    <div class="stat-label">${stepsLabel}</div>
                     <div class="stat-value" style="color: var(--accent-orange);">${steps.toLocaleString()}</div>
                     <div class="stat-sub">${Math.round(steps / 10000 * 100)}% of 10k goal</div>
                 </div>
@@ -2961,6 +3199,48 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (isNaN(d)) return ts || '';
             const year = d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {};
             return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', ...year, hour: 'numeric', minute: '2-digit' });
+        }
+        // Red only when clearly abnormal: a resting rate in the 40s is normal for a trained athlete.
+        // One AHA-category classifier for the BP card and its modal, so they can never disagree.
+        function classifyBp(sys, dia) {
+            if (sys >= 140 || dia >= 90) return { short: 'Stage 2 HTN', label: 'Stage 2 HTN (≥140/90)', cls: 'alert' };
+            if (sys >= 130 || dia >= 80) return { short: 'Stage 1 HTN', label: 'Stage 1 HTN (130–139/80–89)', cls: 'warn' };
+            if (sys >= 120) return { short: 'Elevated', label: 'Elevated (120–129/<80)', cls: 'warn' };
+            if (sys < 90 || dia < 60) return { short: 'Low', label: 'Low (<90/60)', cls: 'warn' };
+            return { short: 'Normal', label: 'Normal (<120/80)', cls: 'normal' };
+        }
+        function hrOutOfRange(bpm) { return bpm < 40 || bpm > 100; }
+        function fmtRelativeAge(tsOrDate) {
+            if (!tsOrDate) return null;
+            const raw = String(tsOrDate).trim();
+            const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + 'T12:00:00') : new Date(raw);
+            if (isNaN(d)) return null;
+            const diffMs = Date.now() - d.getTime();
+            const diffMins = Math.floor(diffMs / 60000);
+            if (diffMins < 60 && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                return { label: diffMins <= 1 ? 'just now' : `${diffMins}m ago`, days: 0 };
+            }
+            const diffHours = Math.floor(diffMs / 3600000);
+            if (diffHours < 24 && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                return { label: `${diffHours}h ago`, days: diffHours / 24 };
+            }
+            const days = Math.max(0, Math.floor(diffMs / 86400000));
+            return { label: days === 0 ? 'today' : `${days}d ago`, days };
+        }
+        function applyFreshness(elId, displayText, tsOrDate, staleDays) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            const age = fmtRelativeAge(tsOrDate);
+            // The age wraps as one unit ("37d ago"), never split across lines in narrow card footers.
+            // Non-breaking hyphens keep ISO dates (2026-11-06) from splitting across lines too.
+            el.textContent = String(displayText).replace(/(\d)-(?=\d)/g, '$1\u2011');
+            if (age) {
+                const span = document.createElement('span');
+                span.style.whiteSpace = 'nowrap';
+                span.textContent = ` · ${age.label}`;
+                el.appendChild(span);
+            }
+            el.classList.toggle('ts-stale', Boolean(age && age.days > staleDays));
         }
 
         // Workouts modal, three levels: by type -> one type's full history (scrolls, pages in) -> one workout.
@@ -3947,7 +4227,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 // Curated Variant Cards
                 html += `
                     <div style="background: rgba(236, 72, 153, 0.05); border: 1px solid rgba(236, 72, 153, 0.2); border-radius: 12px; padding: 16px; margin-bottom: 16px;">
-                        <h4 style="font-size: 15px; font-weight: 700; color: #ec4899; margin-bottom: 10px;">Curated Pharmacogenomics & Longevity Variants</h4>
+                        <h4 style="font-size: 15px; font-weight: 700; color: var(--accent-pink); margin-bottom: 10px;">Curated Pharmacogenomics & Longevity Variants</h4>
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;">
                 `;
 
@@ -3956,7 +4236,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     html += `
                         <div style="background: var(--surface); padding: 14px; border-radius: 10px; border: 1px solid var(--border);">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                <strong style="color: #ec4899; font-size: 14px;">${v.gene} (${v.rsid})</strong>
+                                <strong style="color: var(--accent-pink); font-size: 14px;">${v.gene} (${v.rsid})</strong>
                                 <span style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.08); font-weight: 600;">${v.badge}</span>
                             </div>
                             <div style="font-weight: 700; font-size: 13px; color: var(--text-main); margin-bottom: 4px;">${v.status}</div>
@@ -4000,7 +4280,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
                         const tr = document.createElement('tr');
                         tr.innerHTML = `
-                            <td style="font-weight: 700; color: #ec4899;">${f.gene || 'Locus'}</td>
+                            <td style="font-weight: 700; color: var(--accent-pink);">${f.gene || 'Locus'}</td>
                             <td><a href="https://www.snpedia.com/index.php/${f.rsid}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-blue); text-decoration: underline; font-weight: 600;">${f.rsid}</a></td>
                             <td style="font-weight: 700; color: ${f.magnitude >= 4 ? '#ef4444' : '#f59e0b'};">${f.magnitude.toFixed(1)}</td>
                             <td>${reputeBadge}</td>
@@ -4027,7 +4307,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     variants.forEach(v => {
                         const tr = document.createElement('tr');
                         tr.innerHTML = `
-                            <td style="font-weight: 700; color: #ec4899;">${v.gene}</td>
+                            <td style="font-weight: 700; color: var(--accent-pink);">${v.gene}</td>
                             <td style="color: var(--accent-blue); font-weight: 600;">${v.rsid} (${v.genotype})</td>
                             <td style="text-transform: uppercase; font-size: 11px; color: var(--text-muted);">${v.category}</td>
                             <td style="font-weight: 600;">${v.status}</td>
@@ -4825,8 +5105,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             });
 
             // Plot secondary series if present (val2)
-            if (dataPoints[0].val2 !== undefined) {
-                const vals2 = dataPoints.map(d => d.val2);
+            // Points without a value (e.g. a weigh-in that carried no BMI) are skipped, never drawn as 0.
+            const points2 = dataPoints.filter(d => d.val2 != null);
+            if (dataPoints[0].val2 !== undefined && points2.length) {
+                const vals2 = points2.map(d => d.val2);
                 let min2 = Math.min(...vals2);
                 let max2 = Math.max(...vals2);
                 if (min2 === max2) { min2 -= 2; max2 += 2; }
@@ -4838,7 +5120,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 ctx.lineWidth = 2;
                 ctx.setLineDash([3, 3]);
                 ctx.beginPath();
-                dataPoints.forEach((d, i) => {
+                points2.forEach((d, i) => {
                     const x = getX(d.time);
                     const y = getY2(d.val2);
                     if (i === 0) ctx.moveTo(x, y);
@@ -4892,7 +5174,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
 
         /* Existing Live ECG rendering */
+        // ECG canvas colours follow the theme tokens; the last draw is kept so a theme switch can repaint it.
+        var ecgRedraw = null;
+        function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
         function drawGridOnly() {
+            ecgRedraw = drawGridOnly;
             const canvas = document.getElementById('ecgCanvas');
             const ctx = canvas.getContext('2d');
             canvas.width = canvas.parentElement.clientWidth * window.devicePixelRatio;
@@ -4901,9 +5187,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const w = canvas.parentElement.clientWidth;
             const h = canvas.parentElement.clientHeight;
 
-            ctx.fillStyle = '#070a13';
+            ctx.fillStyle = cssVar('--surface-well');
             ctx.fillRect(0, 0, w, h);
-            ctx.strokeStyle = '#1e293b';
+            ctx.strokeStyle = cssVar('--ecg-grid');
             ctx.lineWidth = 1;
 
             const grid = 20;
@@ -4914,7 +5200,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
             }
 
-            ctx.strokeStyle = '#38bdf8';
+            ctx.strokeStyle = cssVar('--accent-blue');
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(0, h / 2);
@@ -4923,6 +5209,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
 
         function drawEcg(samples) {
+            ecgRedraw = () => drawEcg(samples);
             const canvas = document.getElementById('ecgCanvas');
             const ctx = canvas.getContext('2d');
             canvas.width = canvas.parentElement.clientWidth * window.devicePixelRatio;
@@ -4931,9 +5218,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const w = canvas.parentElement.clientWidth;
             const h = canvas.parentElement.clientHeight;
 
-            ctx.fillStyle = '#070a13';
+            ctx.fillStyle = cssVar('--surface-well');
             ctx.fillRect(0, 0, w, h);
-            ctx.strokeStyle = '#1e293b';
+            ctx.strokeStyle = cssVar('--ecg-grid');
             ctx.lineWidth = 1;
 
             const grid = 20;
@@ -4947,7 +5234,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (!samples || samples.length === 0) return;
 
             const displaySamples = samples.slice(0, Math.min(samples.length, 125 * 5)); // 5 seconds of ECG
-            ctx.strokeStyle = '#38bdf8';
+            ctx.strokeStyle = cssVar('--accent-blue');
             ctx.lineWidth = 2;
             ctx.beginPath();
 
@@ -4982,9 +5269,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (textEl) {
                 textEl.textContent = theme === 'system' ? 'System' : theme === 'light' ? 'Light' : 'Dark';
             }
+            if (ecgRedraw) ecgRedraw();
         }
 
         applyTheme(localStorage.getItem('uniscale-theme') || 'system');
+        // In System mode follow the OS switching light/dark live (theme tokens, and the ECG canvas repaint).
+        window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+            if ((localStorage.getItem('uniscale-theme') || 'system') === 'system') applyTheme('system');
+        });
 
         const IMPORT_SOURCES = {
             'lab': { accept: '.pdf,.json', label: 'Lab report (.pdf or .json)',

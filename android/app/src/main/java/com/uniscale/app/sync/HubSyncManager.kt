@@ -12,6 +12,9 @@ import com.uniscale.app.model.WatchActivityData
 import com.uniscale.app.model.WeightData
 import com.uniscale.app.model.WorkoutData
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,6 +25,11 @@ import org.json.JSONObject
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
+data class HubSyncStatus(
+    val lastSuccessMs: Long? = null,
+    val lastError: String? = null
+)
+
 class HubSyncManager(
     private val context: android.content.Context,
     private val configManager: AppConfigManager
@@ -30,8 +38,32 @@ class HubSyncManager(
     private var cachedClient: OkHttpClient? = null
     private var cachedAlias: String? = null
     private val syncPrefs = context.getSharedPreferences("hub_sync_state", android.content.Context.MODE_PRIVATE)
+    private val statusPrefs = context.getSharedPreferences("hub_sync_status", android.content.Context.MODE_PRIVATE)
+    val syncStatus: StateFlow<HubSyncStatus> = sharedStatus.asStateFlow()
+
+    // Every instance (the app's and each worker's) reports into one process-wide flow, and the last
+    // success is persisted, so the banner reflects background syncs and survives a cold start.
+    private fun recordHubSuccess() {
+        val now = System.currentTimeMillis()
+        statusPrefs.edit().putLong(KEY_LAST_SUCCESS, now).apply()
+        sharedStatus.value = HubSyncStatus(lastSuccessMs = now, lastError = null)
+    }
+
+    private fun recordHubError(error: String) {
+        sharedStatus.value = sharedStatus.value.copy(lastError = error)
+    }
+
+    companion object {
+        private const val KEY_LAST_SUCCESS = "last_success_ms"
+        private val sharedStatus = MutableStateFlow(HubSyncStatus())
+    }
 
     init {
+        if (sharedStatus.value.lastSuccessMs == null) {
+            statusPrefs.getLong(KEY_LAST_SUCCESS, 0L).takeIf { it > 0L }?.let {
+                sharedStatus.value = sharedStatus.value.copy(lastSuccessMs = it)
+            }
+        }
         pruneSyncState()
     }
 
@@ -342,8 +374,15 @@ class HubSyncManager(
      * One request to the hub for the interactive features (supplement checklist, Dr. Gemma); unlike
      * the uploads above these don't depend on Auto Upload. Returns the JSON body, or null on any failure.
      * [readTimeoutSeconds] lets a slow call (an LLM reply) wait longer than the default 15 s.
+     * Only calls with [reportsSyncStatus] (data sync) move the banner's hub status: a chat timeout or a
+     * checklist tap must not read as "Hub error" or "Hub synced".
      */
-    suspend fun request(path: String, body: JSONObject? = null, readTimeoutSeconds: Long? = null): JSONObject? =
+    suspend fun request(
+        path: String,
+        body: JSONObject? = null,
+        readTimeoutSeconds: Long? = null,
+        reportsSyncStatus: Boolean = false
+    ): JSONObject? =
         withContext(Dispatchers.IO) {
             val config = configManager.config.value
             if (config.hubUrl.isBlank()) return@withContext null
@@ -356,12 +395,15 @@ class HubSyncManager(
                 client.newCall(builder.build()).execute().use { resp ->
                     if (!resp.isSuccessful) {
                         Log.w("HubSync", "$path failed: HTTP ${resp.code}")
+                        if (reportsSyncStatus) recordHubError("HTTP ${resp.code}")
                         return@withContext null
                     }
+                    if (reportsSyncStatus) recordHubSuccess()
                     JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
                 }
             } catch (e: Exception) {
                 Log.w("HubSync", "$path failed: ${e.message}")
+                if (reportsSyncStatus) recordHubError(e.message ?: "Connection failed")
                 null
             }
         }
@@ -375,7 +417,8 @@ class HubSyncManager(
         historyRecords("blood_pressure", limit).mapNotNull { runCatching { LocalReadings.bpFrom(it) }.getOrNull() }
 
     private suspend fun historyRecords(type: String, limit: Int): List<JSONObject> {
-        val records = request("/api/history?record_type=$type&limit=$limit")?.optJSONArray("records") ?: return emptyList()
+        val records = request("/api/history?record_type=$type&limit=$limit", reportsSyncStatus = true)
+            ?.optJSONArray("records") ?: return emptyList()
         return (0 until records.length()).mapNotNull { records.optJSONObject(it) }
     }
 
@@ -388,12 +431,21 @@ class HubSyncManager(
             reqBuilder.addHeader("Authorization", "Bearer $token")
         }
 
-        getClient().newCall(reqBuilder.build()).execute().use { resp ->
+        val call = getClient().newCall(reqBuilder.build())
+        val response = try {
+            call.execute()
+        } catch (e: java.io.IOException) {
+            recordHubError(e.message ?: "Connection failed")  // callers catch and log; the banner still needs to know
+            throw e
+        }
+        response.use { resp ->
             return if (resp.isSuccessful) {
                 Log.i("HubSync", "Uploaded successfully to $url [${resp.code}]")
+                recordHubSuccess()
                 true
             } else {
                 Log.w("HubSync", "Upload failed [$url]: HTTP ${resp.code}")
+                recordHubError("Upload HTTP ${resp.code}")
                 false
             }
         }

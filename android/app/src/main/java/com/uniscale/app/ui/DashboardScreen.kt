@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,6 +35,8 @@ import com.uniscale.app.model.PatternsState
 import com.uniscale.app.model.WatchActivityData
 import com.uniscale.app.sync.Dose
 import com.uniscale.app.sync.HubSyncManager
+import com.uniscale.app.ui.theme.UniScaleTheme
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +75,7 @@ fun DashboardScreen(
     val isScanning by bleManager.isScanning.collectAsState()
     val statusText by bleManager.statusText.collectAsState()
     val devices by bleManager.discoveredDevices.collectAsState()
+    val hubSync by hubSyncManager.syncStatus.collectAsState()
 
     var showSettings by remember { mutableStateOf(false) }
 
@@ -176,6 +180,24 @@ fun DashboardScreen(
         ) {
             // Status Banner
             item {
+                // Ticks once a minute so "Xm ago" and the today check stay true while the screen sits open.
+                val nowMs by produceState(System.currentTimeMillis()) {
+                    while (true) { delay(60_000L); value = System.currentTimeMillis() }
+                }
+                val today = java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                val watchStale = watchActivity == null || watchActivity.date != today
+                val hasHubError = hubSync.lastError != null
+                val hubText = hubStatusText(hubSync.lastSuccessMs, hubSync.lastError, nowMs, config.hubUrl.isNotBlank())
+                val watchText = when {
+                    watchActivity == null -> "Watch: no data"
+                    watchActivity.date == today -> "Watch: synced today"
+                    else -> "Watch: ${watchActivity.date}"
+                }
+                val dotColor = when {
+                    isScanning -> UniScaleTheme.colors.emerald
+                    hasHubError || watchStale -> UniScaleTheme.colors.amber
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -187,10 +209,17 @@ fun DashboardScreen(
                         Box(
                             modifier = Modifier
                                 .size(12.dp)
-                                .background(if (isScanning) Color(0xFF10B981) else Color(0xFF64748B), CircleShape)
+                                .background(dotColor, CircleShape)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(statusText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(statusText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "$hubText • $watchText",
+                                fontSize = 12.sp,
+                                color = if (hasHubError || watchStale) UniScaleTheme.colors.amber else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -218,14 +247,20 @@ fun DashboardScreen(
             // ECG | Protocol (the protocol opens as its own page: it can be longer than the screen)
             item {
                 if (ecgExpanded) {
-                    EcgFull(ecg, tall = true, modifier = Modifier.clickable { ecgExpanded = false })
+                    EcgFull(ecg, tall = true, modifier = Modifier.expandableTileClickable(expanded = true) { ecgExpanded = false })
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        EcgHalf(ecg, Modifier.weight(1f).fillMaxHeight().clickable { ecgExpanded = true })
-                        ProtocolHalf(doses, Modifier.weight(1f).fillMaxHeight().clickable { showProtocol = true })
+                        EcgHalf(ecg, Modifier.weight(1f).fillMaxHeight().expandableTileClickable(expanded = false) { ecgExpanded = true })
+                        ProtocolHalf(
+                            doses,
+                            Modifier.weight(1f).fillMaxHeight().clickable(
+                                role = Role.Button,
+                                onClickLabel = "Open today's protocol"
+                            ) { showProtocol = true }
+                        )
                     }
                 }
             }
@@ -299,7 +334,7 @@ fun DashboardScreen(
                     ListItem(
                         headlineContent = { Text("${b.systolic}/${b.diastolic} mmHg (P: ${b.pulse})", fontWeight = FontWeight.Medium) },
                         supportingContent = { Text("${b.deviceName} • $dateStr") },
-                        leadingContent = { Icon(Icons.Default.Speed, contentDescription = null, tint = Color(0xFFEF4444)) }
+                        leadingContent = { Icon(Icons.Default.Speed, contentDescription = null, tint = bpTint(b)) }
                     )
                 }
             }
@@ -351,3 +386,37 @@ fun BiaStatBadge(label: String, value: String, color: Color) {
 }
 
 private const val AUTO_EXPAND_QUIET_MS = 60_000L
+
+/**
+ * Banner wording for the hub: how long ago the last sync worked, and, if the latest attempt failed,
+ * why in plain words. The success age stays visible next to a failure.
+ */
+internal fun hubStatusText(lastSuccessMs: Long?, lastError: String?, nowMs: Long, hubConfigured: Boolean): String {
+    if (!hubConfigured) return "Hub not configured"
+    val synced = lastSuccessMs?.let {
+        val mins = ((nowMs - it) / 60_000L).coerceAtLeast(0L)
+        when {
+            mins < 1L -> "Hub synced just now"
+            mins < 60L -> "Hub synced ${mins}m ago"
+            mins < 48 * 60L -> "Hub synced ${mins / 60}h ago"
+            else -> "Hub synced ${mins / (24 * 60)}d ago"
+        }
+    }
+    if (lastError == null) return synced ?: "Hub pending"
+    val cause = plainHubError(lastError)
+    return if (synced != null) "$synced · last try failed: $cause" else "Hub sync failed: $cause"
+}
+
+/** Maps HTTP codes and exception messages to a cause a person can act on. */
+internal fun plainHubError(raw: String): String {
+    val e = raw.lowercase()
+    return when {
+        "401" in e || "403" in e -> "token rejected"
+        Regex("""http 5\d\d""").containsMatchIn(e) -> "hub server error"
+        Regex("""http 4\d\d""").containsMatchIn(e) -> "hub refused the request"
+        listOf("resolve host", "failed to connect", "timeout", "timed out", "unreachable", "refused", "connection")
+            .any { it in e } -> "hub unreachable"
+        "certificate" in e || "ssl" in e || "handshake" in e -> "secure connection failed"
+        else -> "hub request failed"
+    }
+}

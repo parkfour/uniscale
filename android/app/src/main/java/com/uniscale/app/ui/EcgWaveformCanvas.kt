@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.uniscale.app.ui.theme.UniScaleTheme
 
 @Composable
 fun EcgWaveformCanvas(
@@ -21,8 +22,10 @@ fun EcgWaveformCanvas(
         .fillMaxWidth()
         .height(140.dp)
         .clip(RoundedCornerShape(12.dp))
-        .background(Color(0xFF0F172A))
+        .background(UniScaleTheme.colors.wellSurface)
 ) {
+    val gridColor = UniScaleTheme.colors.wellGrid
+    val traceColor = UniScaleTheme.colors.sky
     Canvas(modifier = modifier) {
         val width = size.width
         val height = size.height
@@ -33,7 +36,7 @@ fun EcgWaveformCanvas(
         var x = 0f
         while (x < width) {
             drawLine(
-                color = Color(0xFF1E293B),
+                color = gridColor,
                 start = Offset(x, 0f),
                 end = Offset(x, height),
                 strokeWidth = 1f
@@ -44,7 +47,7 @@ fun EcgWaveformCanvas(
         var y = 0f
         while (y < height) {
             drawLine(
-                color = Color(0xFF1E293B),
+                color = gridColor,
                 start = Offset(0f, y),
                 end = Offset(width, y),
                 strokeWidth = 1f
@@ -55,7 +58,7 @@ fun EcgWaveformCanvas(
         if (samplesMv.isEmpty()) {
             // Draw baseline if no samples
             drawLine(
-                color = Color(0xFF38BDF8),
+                color = traceColor,
                 start = Offset(0f, centerY),
                 end = Offset(width, centerY),
                 strokeWidth = 2f

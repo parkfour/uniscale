@@ -1,5 +1,6 @@
 package com.uniscale.app.ui
 
+import com.uniscale.app.ui.theme.UniScaleTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,10 +77,56 @@ fun SettingsDialog(
     var isTesting by remember { mutableStateOf(false) }
     var testSuccess by remember { mutableStateOf<Boolean?>(null) }
     var noticeMessage by remember { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = hubUrl != currentConfig.hubUrl ||
+        apiToken != currentConfig.apiToken ||
+        googleMapsApiKey != currentConfig.googleMapsApiKey ||
+        enableMtls != currentConfig.enableMtls ||
+        clientCertAlias != currentConfig.clientCertAlias ||
+        autoUploadHub != currentConfig.autoUploadHub ||
+        watchSyncMinutes != currentConfig.watchSyncMinutes ||
+        supplementReminders != currentConfig.supplementReminders ||
+        doneSound != currentConfig.doneSound ||
+        slotTimes != currentConfig.slotTimes ||
+        forceYunmaiPounds != currentConfig.forceYunmaiPounds ||
+        enableYunmai != currentConfig.enableYunmai ||
+        enableFitdays != currentConfig.enableFitdays ||
+        enableVesync != currentConfig.enableVesync ||
+        enableViatomBp2 != currentConfig.enableViatomBp2 ||
+        enableOmron != currentConfig.enableOmron ||
+        userHeightCm != currentConfig.userHeightCm.toInt().toString() ||
+        userAge != currentConfig.userAge.toString() ||
+        userSex != currentConfig.userSex ||
+        userIsAthlete != currentConfig.userIsAthlete
+
+    val attemptDismiss = {
+        if (hasUnsavedChanges) showDiscardConfirm = true else onDismiss()
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text("Discard unsaved changes?") },
+            text = { Text("You have unsaved configuration changes that will be lost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                }) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) { Text("Keep Editing") }
+            }
+        )
+    }
 
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        onDismissRequest = attemptDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false
+        )
     ) {
         Surface(
             modifier = Modifier
@@ -160,7 +207,7 @@ fun SettingsDialog(
                                     Icon(
                                         imageVector = Icons.Default.Lock,
                                         contentDescription = null,
-                                        tint = if (enableMtls) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (enableMtls) UniScaleTheme.colors.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -175,8 +222,8 @@ fun SettingsDialog(
                             if (enableMtls) {
                                 if (!clientCertAlias.isNullOrBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Badge(containerColor = Color(0xFF10B981).copy(alpha = 0.2f)) {
-                                            Text("Active Cert", color = Color(0xFF10B981), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Badge(containerColor = UniScaleTheme.colors.emerald.copy(alpha = 0.2f)) {
+                                            Text("Active Cert", color = UniScaleTheme.colors.emerald, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
@@ -368,14 +415,14 @@ fun SettingsDialog(
                             Icon(
                                 imageVector = if (testSuccess == true) Icons.Default.CheckCircle else Icons.Default.Error,
                                 contentDescription = null,
-                                tint = if (testSuccess == true) Color(0xFF10B981) else Color(0xFFEF4444),
+                                tint = if (testSuccess == true) UniScaleTheme.colors.emerald else UniScaleTheme.colors.red,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = testStatus!!,
                                 fontSize = 13.sp,
-                                color = if (testSuccess == true) Color(0xFF10B981) else Color(0xFFEF4444)
+                                color = if (testSuccess == true) UniScaleTheme.colors.emerald else UniScaleTheme.colors.red
                             )
                         }
                     }
@@ -489,11 +536,18 @@ fun SettingsDialog(
                         color = MaterialTheme.colorScheme.outline
                     )
 
+                    val parsedHeight = userHeightCm.trim().toFloatOrNull()?.takeIf { it in 50f..260f }
+                    val parsedAge = userAge.trim().toIntOrNull()?.takeIf { it in 5..120 }
+
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(
                             value = userHeightCm,
                             onValueChange = { userHeightCm = it },
                             label = { Text("Height (cm)") },
+                            isError = parsedHeight == null,
+                            supportingText = if (parsedHeight == null) {
+                                { Text("Enter 50–260 cm") }
+                            } else null,
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
@@ -501,6 +555,10 @@ fun SettingsDialog(
                             value = userAge,
                             onValueChange = { userAge = it },
                             label = { Text("Age (years)") },
+                            isError = parsedAge == null,
+                            supportingText = if (parsedAge == null) {
+                                { Text("Enter 5–120 years") }
+                            } else null,
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
@@ -756,12 +814,28 @@ fun SettingsDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    val canSaveProfile = userHeightCm.trim().toFloatOrNull()?.let { it in 50f..260f } == true &&
+                        userAge.trim().toIntOrNull()?.let { it in 5..120 } == true
+                    // The profile fields sit far above this button: say why Save is off, right where it's tapped.
+                    if (!canSaveProfile) {
+                        Text(
+                            "Fix height or age under User Profile to save",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                    }
+                    TextButton(onClick = attemptDismiss) {
                         Text("Cancel")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
+                        enabled = canSaveProfile,
                         onClick = {
+                            val validHeight = userHeightCm.trim().toFloatOrNull()?.takeIf { it in 50f..260f }
+                                ?: currentConfig.userHeightCm
+                            val validAge = userAge.trim().toIntOrNull()?.takeIf { it in 5..120 }
+                                ?: currentConfig.userAge
                             val newConfig = currentConfig.copy(
                                 hubUrl = hubUrl.trim(),
                                 apiToken = apiToken.trim(),
@@ -784,8 +858,8 @@ fun SettingsDialog(
                                 enableVesync = enableVesync,
                                 enableViatomBp2 = enableViatomBp2,
                                 enableOmron = enableOmron,
-                                userHeightCm = userHeightCm.toFloatOrNull() ?: 175f,
-                                userAge = userAge.toIntOrNull() ?: 40,
+                                userHeightCm = validHeight,
+                                userAge = validAge,
                                 userSex = userSex,
                                 userIsAthlete = userIsAthlete
                             )
